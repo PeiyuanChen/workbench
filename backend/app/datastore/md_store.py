@@ -10,7 +10,9 @@ T1 起内核按 `MarkdownCollection` 配置参数化，备忘（memos）与未�
   （LLM 生成在 M3），故不走集合内核。
 
 M2 写入（SPEC-M2 §2.3）：write_markdown / delete_markdown 与 ics 同口径——
-写前备份到 <dir_name>/.backup/（滚动 10 份）、原子写、写后 frontmatter 回读校验。
+写前备份到 <dir_name>/.backup/、原子写、写后 frontmatter 回读校验。
+Markdown 备份额外按「同一文档每个本地自然日只留最近 1 份」合并（per_doc_daily），
+整体仍滚动保留 10 份，避免长时间自动保存把名额全耗在同一篇上。
 """
 
 from __future__ import annotations
@@ -206,7 +208,10 @@ def write_markdown(
     body: str,
     old_path: Path | None = None,
 ) -> Path:
-    """写文档（原子写 + 写前备份 <dir>/.backup/ 滚动 10 份 + 回读校验）。
+    """写文档（原子写 + 写前备份 + 回读校验）。
+
+    备份策略：同一文档每个本地自然日只留最近 1 份（per_doc_daily），
+    整个 .backup/ 再滚动保留 10 份。
 
     - metadata 需含契约三键 id/tags/related（可含 created）；键序即落盘序
       （dumps sort_keys=False），调用方按 id/created/tags/related 传入。
@@ -218,9 +223,12 @@ def write_markdown(
     path = coll_dir / filename
     post = frontmatter.Post(body, **metadata)
     raw = frontmatter.dumps(post, sort_keys=False).encode("utf-8")
-    safe_write(path, raw, verify=_verify_doc, backup_dir=coll_dir / BACKUP_DIRNAME)
+    safe_write(
+        path, raw, verify=_verify_doc,
+        backup_dir=coll_dir / BACKUP_DIRNAME, per_doc_daily=True,
+    )
     if old_path is not None and Path(old_path) != path:
-        backup_file(Path(old_path), coll_dir / BACKUP_DIRNAME)
+        backup_file(Path(old_path), coll_dir / BACKUP_DIRNAME, per_doc_daily=True)
         Path(old_path).unlink(missing_ok=True)
     return path
 
@@ -233,7 +241,10 @@ def delete_markdown(base_dir: Path, collection: MarkdownCollection, doc_id: str)
     path = find_markdown_path(base_dir, collection, doc_id)
     if path is None:
         raise FileNotFoundError(f"文档不存在: {doc_id}")
-    backup_file(path, collection_dir(base_dir, collection) / BACKUP_DIRNAME)
+    backup_file(
+        path, collection_dir(base_dir, collection) / BACKUP_DIRNAME,
+        per_doc_daily=True,
+    )
     path.unlink()
     return path
 
@@ -505,6 +516,7 @@ def write_note(
     """写笔记到指定文件夹（原子写 + 写前备份 + 回读闸门，规则同 write_markdown）。
 
     备份集中在集合根 .backup/ 平铺，文件名带文件夹前缀（根层无前缀）；
+    同一篇笔记每个本地自然日只保留最近 1 份备份，整个目录再滚动保留 10 份。
     old_path 为移动/重命名场景的旧文件，按其自身所在文件夹前缀备份后删除。
     """
     rel = normalize_folder_path(folder)
@@ -518,19 +530,21 @@ def write_note(
         path, raw, verify=_verify_doc,
         backup_dir=coll_dir / BACKUP_DIRNAME,
         name_prefix=folder_flat_prefix(rel),
+        per_doc_daily=True,
     )
     if old_path is not None and Path(old_path) != path:
         old_folder = "/".join(Path(old_path).relative_to(coll_dir).parts[:-1])
         backup_file(
             Path(old_path), coll_dir / BACKUP_DIRNAME,
             name_prefix=folder_flat_prefix(old_folder),
+            per_doc_daily=True,
         )
         Path(old_path).unlink(missing_ok=True)
     return path
 
 
 def delete_note(base_dir: Path, collection: MarkdownCollection, doc_id: str) -> Path:
-    """物理删除笔记（删除前按文件夹前缀备份到扁平 .backup/）；找不到抛 FileNotFoundError。"""
+    """物理删除笔记（删除前按文件夹前缀备份到扁平 .backup/，每天 1 份）；找不到抛 FileNotFoundError。"""
     path = find_note_path(base_dir, collection, doc_id)
     if path is None:
         raise FileNotFoundError(f"笔记不存在: {doc_id}")
@@ -539,6 +553,7 @@ def delete_note(base_dir: Path, collection: MarkdownCollection, doc_id: str) -> 
     backup_file(
         path, coll_dir / BACKUP_DIRNAME,
         name_prefix=folder_flat_prefix(folder),
+        per_doc_daily=True,
     )
     path.unlink()
     return path

@@ -87,6 +87,28 @@ def test_backup_rolling_keep_10(tmp_path: Path) -> None:
     assert names[-1] in left
 
 
+def test_backup_per_doc_daily_keeps_latest_one(tmp_path: Path) -> None:
+    """per_doc_daily：同一文档同一天反复保存只留最新 1 份备份。"""
+    src = tmp_path / "2026-11-03-笔记.md"
+    bak_dir = tmp_path / ".backup"
+    for i in range(4):
+        src.write_text(f"v{i}", encoding="utf-8")
+        backup_file(src, bak_dir, per_doc_daily=True)
+    left = list(bak_dir.iterdir())
+    assert len(left) == 1, "同文档同一天只保留 1 份"
+    assert "v3" in left[0].read_text(encoding="utf-8"), "保留的应是最新一次备份"
+
+
+def test_backup_per_doc_daily_scoped_per_document(tmp_path: Path) -> None:
+    """不同文档各自保留，互不合并；前缀相同的标题也不会误合并。"""
+    bak_dir = tmp_path / ".backup"
+    for name in ["2026-11-03-甲.md", "2026-11-03-乙.md", "2026-11-03-甲-extra.md"]:
+        src = tmp_path / name
+        src.write_text(name, encoding="utf-8")
+        backup_file(src, bak_dir, per_doc_daily=True)
+    assert len(list(bak_dir.iterdir())) == 3
+
+
 def test_backup_same_name_collision_unique(tmp_path: Path) -> None:
     """同微秒连续备份：时间戳递增保证不互相覆盖。"""
     src = tmp_path / "calendar.ics"

@@ -280,12 +280,25 @@ def test_delete_note_backs_up_with_prefix(tmp_path: Path) -> None:
         md_store.delete_note(tmp_path, NOTES, "n-del")
 
 
-def test_note_backup_rolling_10_shared_flat_dir(tmp_path: Path) -> None:
+def test_note_backup_daily_one_per_doc(tmp_path: Path) -> None:
+    """同一篇笔记反复保存（含自动保存）：当天只留最近 1 份备份。"""
     meta = {"id": "roll", "created": "2026-11-03", "tags": [], "related": []}
     for i in range(12):
         md_store.write_note(tmp_path, NOTES, "k8s", "2026-11-03-滚动.md", meta, f"v{i}")
     backups = list((_notes_dir(tmp_path) / ".backup").glob("*.md"))
-    assert len(backups) == 10, "notes/.backup 平铺滚动保留 10 份（与文件夹前缀无关）"
+    assert len(backups) == 1, "同一篇笔记每个自然日只保留最近 1 份"
+    assert "v10" in backups[0].read_text(encoding="utf-8"), "备份应是最近一次保存前的版本"
+
+
+def test_note_backup_global_rolling_10_across_docs(tmp_path: Path) -> None:
+    """不同笔记各自每天 1 份；整个 notes/.backup 仍滚动保留 10 份。"""
+    for i in range(12):
+        meta = {"id": f"n{i}", "created": "2026-11-03", "tags": [], "related": []}
+        name = f"2026-11-03-滚动{i}.md"
+        md_store.write_note(tmp_path, NOTES, "k8s", name, meta, "v1")
+        md_store.write_note(tmp_path, NOTES, "k8s", name, meta, "v2")
+    backups = list((_notes_dir(tmp_path) / ".backup").glob("*.md"))
+    assert len(backups) == 10, "全集合滚动保留最近 10 份"
 
 
 # ------------------------------------------------- 正文资产链接改写

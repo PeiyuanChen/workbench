@@ -3,7 +3,7 @@
 # Workbench 一键启动（dev）
 #
 # 一次完成：① 起 FastAPI 后端(8000) ② 起 Vite 前端(5173)
-#          ③ 探活通过后自动用默认浏览器打开 http://127.0.0.1:5173
+#          ③ 探活通过后自动用默认浏览器打开 http://127.0.0.1:5173  (这个注释掉了，这一步放这里不合适，自己手动打开吧)
 #
 # 使用（Windows git-bash，仓库根）：
 #   bash scripts/dev.sh
@@ -132,13 +132,13 @@ echo "[dev] 日志：.dev-frontend.log / .dev-backend.log；本窗口 Ctrl+C 停
 # 脚本卡在本行不动（现象：终端停在“打开浏览器”，服务其实存活，用户误以为
 # 启动失败而 Ctrl+C，反而被 cleanup 杀掉全部服务）。
 # 对策：`</dev/null` 切断 stdin 句柄继承（挂起立即消失）；timeout 再兜底 5 秒。
-echo "[dev] 打开浏览器 $URL"
-if command -v cmd.exe >/dev/null 2>&1; then
-  timeout 5 cmd.exe /c start "" "$URL" </dev/null >/dev/null 2>&1 || true
-elif command -v xdg-open >/dev/null 2>&1; then
-  timeout 5 xdg-open "$URL" </dev/null >/dev/null 2>&1 || true
-elif command -v open >/dev/null 2>&1; then
-  timeout 5 open "$URL" </dev/null >/dev/null 2>&1 || true
-fi
+# echo "[dev] 打开浏览器 $URL"
+# if command -v cmd.exe >/dev/null 2>&1; then
+#   timeout 5 cmd.exe /c start "" "$URL" </dev/null >/dev/null 2>&1 || true
+# elif command -v xdg-open >/dev/null 2>&1; then
+#   timeout 5 xdg-open "$URL" </dev/null >/dev/null 2>&1 || true
+# elif command -v open >/dev/null 2>&1; then
+#   timeout 5 open "$URL" </dev/null >/dev/null 2>&1 || true
+# fi
 # 前台等待，任一子进程退出则整体结束
 wait -n "$BACK_PID" "$FRONT_PID" 2>/dev/null || wait

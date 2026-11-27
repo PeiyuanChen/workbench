@@ -105,7 +105,8 @@ id 与标题清洗规则（id 含中文标题）：
 id/文件名同名冲突追加 `-<4hex>` 短后缀。标题三源一致：frontmatter（经首行 H1）承载原标题、
 文件名承载清洗版、正文以 `# {title}` 开头（合 data-samples 惯例），PUT 改标题时同步替换首行 H1 防"标题弹回"。
 
-备忘写前备份：复制到 `memos/.backup/`（滚动 10 份）；原子写同待办。
+备忘写前备份：复制到 `memos/.backup/`（同一篇每个本地自然日只留最近 1 份，
+整个目录再滚动保留 10 份；自动保存与手动保存同策略）；原子写同待办。
 
 **存储内核参数化（T1）**：Markdown 集合读写不硬编码目录名，`MarkdownCollection(dir_name, id_prefix,
 assets_dirname)` 作为注入参数，备忘（`memos`/`memo`/`assets`）与未来笔记（`notes`/`note`/`assets`）

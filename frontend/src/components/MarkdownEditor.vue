@@ -64,8 +64,24 @@ const fileInputRef = ref<HTMLInputElement | null>(null);
 const uploading = ref(false);
 const uploadError = ref("");
 
+/**
+ * 末行底部留白：浏览器保证光标可见只用「最小滚动」，光标停到末行时会把
+ * 该行压在视口底边，.note-editor 的 padding-bottom 永远露不出来。
+ * 光标在最后一行时主动滚到滚动极限，把底部内边距让出来；其余情况不干预，
+ * 避免在文档中间输入时视图乱跳。
+ */
+function keepBottomRoom() {
+  const el = editorRef.value;
+  if (!el) return;
+  // 光标之后还有换行 → 不在末行（软换行仍交给浏览器原生滚动）
+  if (el.value.indexOf("\n", el.selectionStart) !== -1) return;
+  el.scrollTop = el.scrollHeight;
+}
+
 function onInput(e: Event) {
   emit("update:modelValue", (e.target as HTMLTextAreaElement).value);
+  // 输入法组词中不干预滚动，避免影响候选窗与光标
+  if (!(e as InputEvent).isComposing) keepBottomRoom();
 }
 
 /**
@@ -102,6 +118,7 @@ function applyEdit(next: EditState) {
     if (!el) return;
     el.focus();
     el.setSelectionRange(next.selStart, next.selEnd);
+    keepBottomRoom();
   });
 }
 
@@ -243,7 +260,8 @@ watch(
   },
 );
 
-// textarea 可纵向拖拽改高，窗口缩放/窄屏断点也会改变栏高，尺寸变化后重算
+// 窗口缩放/窄屏断点/模式切换（v-show 显隐）改变栏高后重算同步；
+// 矮视口降级分支恢复拖拽改高，同样由此观察
 let resizeObserver: ResizeObserver | null = null;
 onMounted(() => {
   resizeObserver = new ResizeObserver(() => {

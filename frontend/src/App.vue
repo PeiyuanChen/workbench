@@ -13,6 +13,7 @@ import { todayCN } from "./lib/format";
 
 const ui = useUiStore();
 const route = useRoute();
+const memos = useMemosStore();
 
 const navItems = [
   { to: "/quadrant", icon: "quadrant", label: "四象限" },
@@ -24,14 +25,19 @@ const navItems = [
 ] as const;
 
 const title = computed(() => (route.meta?.title as string) ?? "");
-const showQuickadd = computed(() => Boolean(route.meta?.quickadd));
+// 快速记录框：由路由 meta 控制；备忘详情（编辑/预览）里隐藏，只在备忘列表出现
+const showQuickadd = computed(() => {
+  if (!route.meta?.quickadd) return false;
+  if (route.name === "memos" && memos.current) return false;
+  return true;
+});
 // 备忘视图记备忘，四象限/待办记待办（frontend/CLAUDE.md 界面基准）
 const quickaddMode = computed<"todo" | "memo">(() => (route.name === "memos" ? "memo" : "todo"));
 
 function reloadAll() {
   useTodosStore().load(ui.user);
   useEventsStore().load(ui.user);
-  useMemosStore().load(ui.user);
+  memos.load(ui.user);
   useNotesStore().load(ui.user);
   useTimelineStore().load(ui.user);
 }

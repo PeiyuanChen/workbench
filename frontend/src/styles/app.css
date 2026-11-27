@@ -684,11 +684,21 @@ body {
 .mono-path { font-family: var(--font-mono); font-size: 10.5px; color: var(--muted); margin-left: 6px; }
 .note-detail {
   /* 占满 view-body：宽屏下不再右侧留白；分屏编辑也能获得完整两栏宽度 */
+  /* 编辑器式填满视口：定高链（view-body 定高 → height:100% → flex 分配），
+     顶部行/标题/工具栏常驻，正文是唯一滚动区，外层 .view-body 不再滚 */
+  height: 100%; display: flex; flex-direction: column; overflow: hidden;
   background: var(--surface); border: 1px solid var(--line);
   border-radius: var(--r-surface); padding: 26px 30px;
 }
-.note-detail .back { color: var(--accent); font-size: 13px; cursor: pointer; margin-bottom: 14px; display: inline-block; }
+.note-detail .back { color: var(--accent); font-size: 13px; cursor: pointer; margin-bottom: 0; display: inline-block; }
 .note-detail .content { white-space: pre-wrap; line-height: 1.9; font-size: 14px; margin-top: 12px; }
+/* 详情顶部行：返回在左、保存/删除/导出在右；窄屏 wrap 降级为两行 */
+.note-detail-header {
+  display: flex; justify-content: space-between; align-items: center;
+  gap: 8px 12px; flex-wrap: wrap; flex-shrink: 0;
+  margin-bottom: 14px; /* 承接原 .back 的下间距，与标题的间隔不变 */
+}
+.note-detail-header .note-actions { margin-left: auto; } /* wrap 换行到第二行后仍靠右 */
 
 .note-title-input {
   width: 100%; border: 0; border-bottom: 1px solid var(--line);
@@ -704,8 +714,17 @@ body {
 }
 .note-tags-row input:focus { border-color: var(--accent); }
 
+/* 笔记详情元信息行：所属文件夹（左）+ 标签（右）同行。
+   窄屏按 flex-wrap 换行，两个控件各自保留标签，不压缩不并排挤字。 */
+.note-tags-row.note-meta-row { flex-wrap: wrap; gap: 10px 22px; }
+.note-meta-field { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.note-meta-field > label { white-space: nowrap; }
+.note-meta-field.tags { flex: 1 1 260px; }
+.note-meta-field.tags input { max-width: 420px; }
+.note-meta-field .folder-select { max-width: 260px; }
+
 /* Markdown 工具栏 */
-.md-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.md-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 12px; flex-shrink: 0; }
 .md-toolbar button {
   border: 1px solid var(--line-strong); background: transparent; border-radius: var(--r-control);
   padding: 3px 10px; font-size: 12px; cursor: pointer; color: var(--ink-soft); line-height: 1.6;
@@ -717,25 +736,32 @@ body {
 .md-toolbar .qa-error { font-size: 12px; }
 
 /* 共享 Markdown 编辑器：三模式布局；split 窄屏上下堆叠 */
-.md-editor { margin-top: 10px; }
+.md-editor { margin-top: 10px; flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .md-mode-switch { display: inline-flex; gap: 2px; }
 .md-mode-switch button { padding: 3px 10px; }
 .md-mode-switch button.on { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
-.md-editor-body { display: grid; gap: 12px; margin-top: 10px; align-items: stretch; }
+/* 行轨必须 minmax(0,1fr)：默认 auto 轨会被 textarea rows=20 的内在高度撑开 */
+.md-editor-body { display: grid; gap: 12px; margin-top: 10px; align-items: stretch; flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr); }
 .md-editor-body.is-split { grid-template-columns: 1fr 1fr; }
 .md-editor-body.is-edit,
 .md-editor-body.is-preview { grid-template-columns: 1fr; }
-@media (max-width: 900px) { .md-editor-body.is-split { grid-template-columns: 1fr; } }
+@media (max-width: 900px) {
+  /* 窄屏 split 上下堆叠：两行等分剩余高度（等高利于比例同步），gap 自动扣除 */
+  .md-editor-body.is-split { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); }
+}
 .note-editor {
   width: 100%; margin: 0; border: 1px solid var(--line-strong); border-radius: var(--r-control);
-  padding: 12px 14px; font-size: 13px; line-height: 1.9; font-family: inherit;
-  resize: vertical; outline: none; background: var(--surface); color: var(--ink); white-space: pre-wrap;
-  min-height: 420px; box-sizing: border-box;
+  /* 底部留白 ≈ 两行（line-height 1.9）：既提供滚动余量，也配合组件里
+     「光标在末行时滚到极限」的逻辑，让持续写到文末时末行不贴底边。
+     高度由 flex/grid 定高链给定（height:100%），rows=20 仅作矮视口降级兜底 */
+  padding: 12px 14px 3.8em; font-size: 13px; line-height: 1.9; font-family: inherit;
+  resize: none; outline: none; background: var(--surface); color: var(--ink); white-space: pre-wrap;
+  height: 100%; min-height: 0; box-sizing: border-box;
 }
 .note-editor:focus { border-color: var(--accent); }
 .note-preview {
   border: 1px solid var(--line); border-radius: var(--r-control); padding: 12px 16px;
-  background: var(--surface); overflow: auto; min-height: 420px; max-height: 70vh;
+  background: var(--surface); overflow: auto; height: 100%; min-height: 0;
 }
 
 /* Markdown 渲染（备忘正文 / 时间线共用；Tailwind preflight 关闭，样式自给自足） */
@@ -773,8 +799,18 @@ body {
 .md-body th { background: var(--stone-soft); font-weight: 600; }
 .md-body img { max-width: 100%; height: auto; border-radius: var(--r-control); border: 1px solid var(--line); margin: 8px 0; }
 .md-body hr { border: 0; border-top: 1px solid var(--line); margin: 14px 0; }
-.note-actions { display: flex; align-items: center; gap: 12px; margin-top: 14px; flex-wrap: wrap; }
+.note-actions { display: flex; align-items: center; gap: 12px; margin-top: 0; flex-wrap: wrap; }
 .export-msg { font-size: 11px; color: var(--muted); }
+
+/* 矮视口降级：回退文档流（详情态允许外层 .view-body 滚动），
+   避免顶部固定区 + 最低编辑高度把正文挤没。须置于上方各基础规则之后才能覆盖。
+   顶部行自身仍是 flex（不受父级 block 影响），wrap 自然换行 */
+@media (max-height: 620px) {
+  .note-detail { height: auto; display: block; overflow: visible; }
+  .md-editor { display: block; }
+  .note-editor { height: auto; min-height: 320px; resize: vertical; }
+  .note-preview { height: auto; min-height: 320px; max-height: 70vh; }
+}
 
 /* ============================================================
    弹层：唯一的浮起面

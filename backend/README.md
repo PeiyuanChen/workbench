@@ -118,7 +118,7 @@ query，不进 URL path（规避 `%2F` 歧义）。
 | GET | `/api/notes/{id}` | 单篇（含正文与 folder） |
 | POST | `/api/notes` | 新建笔记（`folder` 可选，id/文件名服务端生成） |
 | PUT | `/api/notes/{id}` | 全文更新；载荷含 `folder` 时移动并按深度改写资产链接 |
-| DELETE | `/api/notes/{id}` | 物理删除（备份到 `notes/.backup/`，滚动保留 10 份） |
+| DELETE | `/api/notes/{id}` | 物理删除（备份到 `notes/.backup/`；同一篇每天 1 份，全局滚动 10 份） |
 | POST | `/api/notes/folders` | 新建文件夹（支持嵌套） |
 | PUT | `/api/notes/folders` | 同父目录重命名 |
 | DELETE | `/api/notes/folders?path=` | 删除空文件夹（非空返回 422） |

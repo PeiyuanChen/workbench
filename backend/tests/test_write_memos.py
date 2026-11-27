@@ -180,8 +180,10 @@ def test_delete_404(client: TestClient) -> None:
 # ---------------------------------------------------------------- 备份滚动
 
 
-def test_memo_backup_rolling_10(client: TestClient, tester_dir: Path) -> None:
+def test_memo_backup_daily_one_per_doc(client: TestClient, tester_dir: Path) -> None:
     m = _post(client, {"title": "滚动", "content": "v0"}).json()["data"]
     for i in range(12):
         assert _put(client, m["id"], {"title": "滚动", "content": f"v{i}"}).status_code == 200
-    assert len(_backups(tester_dir)) == 10, "memos/.backup 滚动保留 10 份"
+    backups = _backups(tester_dir)
+    assert len(backups) == 1, "同一篇备忘每个自然日只保留最近 1 份"
+    assert "v10" in backups[0].read_text(encoding="utf-8")

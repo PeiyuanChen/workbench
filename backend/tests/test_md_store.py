@@ -262,14 +262,16 @@ def test_delete_markdown_backs_up_then_removes(tmp_path: Path) -> None:
         md_store.delete_markdown(tmp_path, MEMOS, "a-del")
 
 
-def test_markdown_backup_rolling_10(tmp_path: Path) -> None:
+def test_markdown_backup_daily_one_per_doc(tmp_path: Path) -> None:
+    """同一篇备忘反复保存：当天只留最近 1 份备份。"""
     for i in range(12):
         md_store.write_markdown(
             tmp_path, MEMOS, "2026-09-14-a.md",
             {"id": "a", "tags": [], "related": []}, f"v{i}",
         )
     backups = list((tmp_path / "memos" / ".backup").glob("*.md"))
-    assert len(backups) == 10, "滚动保留最近 10 份"
+    assert len(backups) == 1, "同一篇备忘每个自然日只保留最近 1 份"
+    assert "v10" in backups[0].read_text(encoding="utf-8")
 
 
 def test_list_markdown_ignores_backup_dir(tmp_path: Path) -> None:

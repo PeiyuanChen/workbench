@@ -7,8 +7,10 @@
 // 按新深度改写正文图片链接（移动后不裂图）。
 // QuickAdd 不接入笔记（路由 meta 无 quickadd），新建走本视图按钮 + 弹层。
 import { computed, onMounted, ref, watch } from "vue";
+import { onBeforeRouteLeave } from "vue-router";
 import { useNotesStore } from "../stores/notes";
 import { useUiStore } from "../stores/ui";
+import { useAutoSave } from "../composables/useAutoSave";
 import BaseModal from "../components/BaseModal.vue";
 import MarkdownEditor from "../components/MarkdownEditor.vue";
 import type { EditorMode } from "../components/MarkdownEditor.vue";
@@ -17,7 +19,7 @@ import { composeDocBody, composePreview, parseTagsInput, stripLeadH1 } from "../
 import { exportNoteHtml } from "../lib/exportHtml";
 import { errMsg } from "../lib/format";
 import type { FolderNode } from "../lib/folders";
-import type { NoteFolder } from "../types";
+import type { NoteFolder, NoteUpdate } from "../types";
 
 const notes = useNotesStore();
 const ui = useUiStore();
@@ -30,10 +32,13 @@ const editTitle = ref("");
 const editTags = ref("");
 const editContent = ref("");
 const editFolder = ref("");
-const saving = ref(false);
-const saveError = ref("");
+const deleting = ref(false);
 const confirmDelete = ref(false);
 const deleteError = ref("");
+// 自动保存：hydratedId 标记「表单当前回填的是哪一篇」，lastSavedBase 是最近一次
+// 成功提交的规范化快照（用发送前快照而非服务端响应，避免归一化差异导致永远脏）
+const hydratedId = ref<string | null>(null);
+const lastSavedBase = ref("");
 // 导出 HTML：导出中标记 + 成功摘要 / 失败提示
 const exporting = ref(false);
 const exportMsg = ref("");
@@ -41,6 +46,66 @@ const exportError = ref("");
 
 // 右栏预览源：标题以 H1 合成（仅渲染，从不入库）；编辑区不出现 H1
 const previewSource = computed(() => composePreview(editTitle.value, editContent.value));
+
+// ------------------------------------------------- 自动保存（共享组合式函数）
+
+/** 详情是否已完成回填（防 open() 已设 current、回填尚未发生的窗口误写） */
+function ready(): boolean {
+  // 删除进行中也不允许自动保存，避免 PUT 与 DELETE 竞态
+  return !!notes.current && notes.current.id === hydratedId.value && !deleting.value;
+}
+
+/** 规范化快照：与服务端写入形态一致（标题去空白、正文由 composeDocBody 归一） */
+function autoSnapshot(): string {
+  const title = editTitle.value.trim();
+  // 只含用户可编辑字段：related 由 store 维护、不由表单改动，
+  // 放进快照反而可能因服务端归一化导致「永远脏」
+  return JSON.stringify({
+    title,
+    content: composeDocBody(title, editContent.value),
+    tags: parseTagsInput(editTags.value),
+  });
+}
+
+/** 是否有未保存改动；includeDeferred=true 时把「仅显式提交」的 folder 也算上 */
+function isDirty(includeDeferred: boolean): boolean {
+  if (!ready()) return false;
+  if (autoSnapshot() !== lastSavedBase.value) return true;
+  return includeDeferred && editFolder.value !== notes.current!.folder;
+}
+
+/** 真正提交；自动保存不带 folder，显式保存/离开才允许移动文件 */
+async function submit(includeDeferred: boolean): Promise<void> {
+  const n = notes.current;
+  if (!n) throw new Error("没有打开的笔记");
+  const title = editTitle.value.trim();
+  const payload: NoteUpdate = {
+    title,
+    content: composeDocBody(title, editContent.value),
+    tags: parseTagsInput(editTags.value),
+    related: n.related,
+  };
+  if (includeDeferred) payload.folder = editFolder.value;
+  // 发送前捕获快照：等待响应期间的新输入仍算脏，不会被误标为已保存
+  const sent = autoSnapshot();
+  await notes.update(n.id, payload, ui.user);
+  lastSavedBase.value = sent;
+}
+
+const {
+  saving,
+  manualSaving,
+  status: saveStatus,
+  error: saveError,
+  hint: autoSaveHint,
+  flush,
+  reset: resetAutoSave,
+} = useAutoSave({
+  ready,
+  canSave: () => !!editTitle.value.trim(),
+  isDirty,
+  submit,
+});
 
 onMounted(() => {
   if (!notes.items.length && !notes.loading) notes.load(ui.user);
@@ -53,22 +118,31 @@ watch(
     notes.load(ui.user);
   },
 );
-// 打开/切换笔记时回填表单
+// 打开/切换笔记时回填表单。immediate 修复「离开再回来编辑框为空」；
+// hydratedId 守卫保证自动保存成功后 store 重设 current 时不会覆盖正在输入的内容。
 watch(
   () => notes.current,
   (n) => {
-    if (n) {
-      editTitle.value = n.title;
-      editTags.value = n.tags.join(", ");
-      editContent.value = stripLeadH1(n.content ?? "");
-      editFolder.value = n.folder;
-      saveError.value = "";
-      confirmDelete.value = false;
-      deleteError.value = "";
-      exportMsg.value = "";
-      exportError.value = "";
+    if (!n) {
+      hydratedId.value = null;
+      lastSavedBase.value = "";
+      resetAutoSave();
+      return;
     }
+    if (n.id === hydratedId.value) return;
+    hydratedId.value = n.id;
+    editTitle.value = n.title;
+    editTags.value = n.tags.join(", ");
+    editContent.value = stripLeadH1(n.content ?? "");
+    editFolder.value = n.folder;
+    lastSavedBase.value = autoSnapshot();
+    resetAutoSave();
+    confirmDelete.value = false;
+    deleteError.value = "";
+    exportMsg.value = "";
+    exportError.value = "";
   },
+  { immediate: true },
 );
 
 // 树拍平（默认全展开；数据量为个人笔记规模，无需折叠态）
@@ -102,38 +176,41 @@ function open(id: string) {
 }
 
 async function save() {
-  if (!notes.current || saving.value) return;
-  saving.value = true;
-  saveError.value = "";
-  try {
-    // folder 恒传：未改时服务端 no-op 幂等；改了即触发移动并按新深度改写资产链接
-    await notes.update(
-      notes.current.id,
-      {
-        title: editTitle.value,
-        content: composeDocBody(editTitle.value, editContent.value),
-        tags: parseTagsInput(editTags.value),
-        related: notes.current.related,
-        folder: editFolder.value,
-      },
-      ui.user,
-    );
-    notes.close();
-  } catch (e) {
-    saveError.value = errMsg(e);
-  } finally {
-    saving.value = false;
-  }
+  if (!notes.current) return;
+  // 显式保存 = 提交全部字段（含 folder）并返回列表；单飞由 flush 保证
+  if (await flush(true, true)) notes.close();
 }
+
+/** 返回列表：有未保存内容先落盘，失败则留在详情并展示错误 */
+async function leaveToList() {
+  if (!notes.current) return;
+  if (!editTitle.value.trim()) {
+    if (window.confirm("标题为空，修改不会保存，仍要返回列表？")) notes.close();
+    return;
+  }
+  if (await flush(true, true)) notes.close();
+}
+
+// 路由离开（点侧栏其他视图）：同样先落盘；失败给「仍要离开」的逃生口
+onBeforeRouteLeave(async () => {
+  if (!notes.current) return true;
+  if (!isDirty(true)) return true;
+  if (!editTitle.value.trim()) {
+    return window.confirm("标题为空，修改不会保存，仍要离开？");
+  }
+  if (await flush(true, true)) return true;
+  return window.confirm("保存失败，仍要离开并丢弃未保存修改？");
+});
 
 /** 物理删除（两段式确认；服务端删除前已备份到 notes/.backup/） */
 async function doDelete() {
-  if (!notes.current || saving.value) return;
+  // 自动保存在途时不删，避免「刚写完就删」的写删竞态
+  if (!notes.current || saving.value || deleting.value) return;
   if (!confirmDelete.value) {
     confirmDelete.value = true;
     return;
   }
-  saving.value = true;
+  deleting.value = true;
   deleteError.value = "";
   try {
     await notes.remove(notes.current.id, ui.user);
@@ -141,7 +218,7 @@ async function doDelete() {
     deleteError.value = errMsg(e);
     confirmDelete.value = false;
   } finally {
-    saving.value = false;
+    deleting.value = false;
   }
 }
 
@@ -303,7 +380,40 @@ const editorDefaultMode: EditorMode = "edit";
 <template>
   <!-- ============================ 详情（可编辑） ============================ -->
   <div v-if="notes.current" class="note-detail">
-    <button type="button" class="btn-ghost back" @click="notes.close()">‹ 返回笔记列表</button>
+    <!-- 顶部行：返回在左、保存/删除/导出在右（操作区自底部上移，常驻可见） -->
+    <div class="note-detail-header">
+      <button type="button" class="btn-ghost back" @click="leaveToList">‹ 返回笔记列表</button>
+      <div class="note-actions">
+        <button class="btn-primary" :disabled="saving || !editTitle.trim()" @click="save">
+          {{ manualSaving ? "处理中…" : "保存" }}
+        </button>
+        <button v-if="!confirmDelete" class="btn-danger-ghost" :disabled="saving || deleting" @click="doDelete">删除</button>
+        <template v-else>
+          <button class="btn-danger" :disabled="saving || deleting" @click="doDelete">确认物理删除（.backup/ 有备份）</button>
+          <button class="btn-ghost" :disabled="saving || deleting" @click="confirmDelete = false">取消</button>
+        </template>
+        <button
+          type="button"
+          class="btn-ghost"
+          :disabled="exporting || saving || deleting"
+          title="导出为单个 HTML 文件（图片以 base64 内嵌，离线可打开）"
+          @click="exportHtml"
+        >
+          {{ exporting ? "导出中…" : "导出 HTML" }}
+        </button>
+        <span
+          v-if="saveStatus !== 'error'"
+          class="export-msg"
+          role="status"
+          aria-live="polite"
+        >{{ autoSaveHint }}</span>
+        <span v-if="notes.current && editFolder !== notes.current.folder" class="export-msg">
+          文件夹变更将在点「保存」或离开时生效
+        </span>
+        <span v-if="saveError || deleteError || exportError" class="qa-error">{{ saveError || deleteError || exportError }}</span>
+        <span v-if="exportMsg" class="export-msg">{{ exportMsg }}</span>
+      </div>
+    </div>
     <input v-model="editTitle" class="note-title-input" type="text" maxlength="200" placeholder="标题" />
     <div class="meta" style="margin-top: 8px; font-size: 11px; color: var(--muted)">
       {{ notes.current.date }}
@@ -312,19 +422,22 @@ const editorDefaultMode: EditorMode = "edit";
       <span v-else class="tag t-slate">根层散放</span>
       <span v-if="ui.user === 'example'" class="tag t-amber" style="margin-left: 6px">示例数据</span>
     </div>
-    <div class="note-tags-row">
-      <label>标签（逗号分隔）</label>
-      <input v-model="editTags" type="text" placeholder="如：k8s, 网络" />
-    </div>
-    <!-- 移动控件：换文件夹 = 保存时 PUT 带 folder，服务端只换目录并改写图片链接 -->
-    <div class="note-tags-row">
-      <label>所属文件夹</label>
-      <select v-model="editFolder" class="folder-select">
-        <option value="">（根层散放）</option>
-        <option v-for="f in flatTree" :key="f.path" :value="f.path">
-          {{ "　".repeat(f.depth - 1) }}{{ f.name }}
-        </option>
-      </select>
+    <!-- 元信息行：所属文件夹在左、标签在右，同一行；窄屏自动换行 -->
+    <div class="note-tags-row note-meta-row">
+      <!-- 移动控件：换文件夹 = 保存时 PUT 带 folder，服务端只换目录并改写图片链接 -->
+      <div class="note-meta-field">
+        <label for="note-folder">所属文件夹</label>
+        <select id="note-folder" v-model="editFolder" class="folder-select">
+          <option value="">（根层散放）</option>
+          <option v-for="f in flatTree" :key="f.path" :value="f.path">
+            {{ "　".repeat(f.depth - 1) }}{{ f.name }}
+          </option>
+        </select>
+      </div>
+      <div class="note-meta-field tags">
+        <label for="note-tags">标签（逗号分隔）</label>
+        <input id="note-tags" v-model="editTags" type="text" placeholder="如：k8s, 网络" />
+      </div>
     </div>
 
     <MarkdownEditor
@@ -335,28 +448,6 @@ const editorDefaultMode: EditorMode = "edit";
       :default-mode="editorDefaultMode"
       :upload-image="uploadImage"
     />
-
-    <div class="note-actions">
-      <button class="btn-primary" :disabled="saving || !editTitle.trim()" @click="save">
-        {{ saving ? "处理中…" : "保存" }}
-      </button>
-      <button v-if="!confirmDelete" class="btn-danger-ghost" :disabled="saving" @click="doDelete">删除</button>
-      <template v-else>
-        <button class="btn-danger" :disabled="saving" @click="doDelete">确认物理删除（.backup/ 有备份）</button>
-        <button class="btn-ghost" :disabled="saving" @click="confirmDelete = false">取消</button>
-      </template>
-      <button
-        type="button"
-        class="btn-ghost"
-        :disabled="exporting || saving"
-        title="导出为单个 HTML 文件（图片以 base64 内嵌，离线可打开）"
-        @click="exportHtml"
-      >
-        {{ exporting ? "导出中…" : "导出 HTML" }}
-      </button>
-      <span v-if="saveError || deleteError || exportError" class="qa-error">{{ saveError || deleteError || exportError }}</span>
-      <span v-if="exportMsg" class="export-msg">{{ exportMsg }}</span>
-    </div>
   </div>
 
   <!-- ============================ 树 + 列表 ============================ -->

@@ -1,4 +1,4 @@
-// 笔记导出：单篇 Markdown → 自包含 HTML（图片以 base64 data URI 内嵌）。
+// 笔记 / 备忘导出：单篇 Markdown → 自包含 HTML（图片以 base64 data URI 内嵌）。
 //
 // 纯前端实现：Markdown 渲染复用 lib/markdown（与预览同一套规则），
 // 图片经资产接口同源 GET 取回后内嵌，导出文件离线/换机可独立打开。
@@ -14,8 +14,10 @@ export interface ExportOptions {
   markdown: string;
   /** 数据目录参数（me/example…） */
   user?: string;
-  /** 资产 HTTP 基址（笔记传 /api/notes/assets） */
+  /** 资产 HTTP 基址（笔记传 /api/notes/assets，备忘传 /api/memos/assets） */
   imageBase?: string;
+  /** 空标题时的兜底文件名（默认「未命名笔记」；备忘传「未命名备忘」） */
+  fallbackName?: string;
 }
 
 export interface ExportResult {
@@ -140,15 +142,15 @@ body {
 }
 `;
 
-/** 文件名清洗：去 Windows 非法字符、尾部点/空格，限长，兜底「未命名笔记」 */
-export function sanitizeExportFilename(title: string): string {
+/** 文件名清洗：去 Windows 非法字符、尾部点/空格，限长，空标题用调用方兜底名 */
+export function sanitizeExportFilename(title: string, fallback = "未命名笔记"): string {
   const cleaned = title
     .replace(/[\\/:*?"<>|\u0000-\u001f]/g, " ")
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, 80)
     .replace(/[. ]+$/, "");
-  return cleaned || "未命名笔记";
+  return cleaned || fallback;
 }
 
 function escapeHtml(s: string): string {
@@ -244,7 +246,7 @@ export async function buildExportHtml(opts: ExportOptions): Promise<BuiltExport>
 
   return {
     htmlText,
-    fileName: `${sanitizeExportFilename(title)}.html`,
+    fileName: `${sanitizeExportFilename(title, opts.fallbackName)}.html`,
     inlined,
     failed,
   };
