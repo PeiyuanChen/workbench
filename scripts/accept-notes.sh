@@ -519,8 +519,10 @@ echo "[7d OK] 防重复执行预检：二次运行 exit $RC2、中文报错、�
 if command -v npm >/dev/null 2>&1; then
   ( cd "$REPO_ROOT/frontend" && npm run build ) >/dev/null \
     && echo "[8b OK] 前端 vue-tsc 类型检查 + vite build 通过"
+  ( cd "$REPO_ROOT/frontend" && npm test ) >/dev/null \
+    && echo "[8c OK] 前端 vitest 单测全绿"
 else
-  echo "[8b 跳过] 无 npm"
+  echo "[8b/8c 跳过] 无 npm"
 fi
 
 echo ""

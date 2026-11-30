@@ -12,8 +12,8 @@
 // - 图片三入口（按钮/粘贴/拖放）统一调父组件传入的 uploadImage，
 //   插入服务端返回的 asset.path（笔记已按文件夹深度带 ../ 前缀）。
 // 选区操作复用 lib/mdedit 纯函数，本组件不重写算法。
-import { nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import MarkdownView from "./MarkdownView.vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { renderMarkdown } from "../lib/markdown";
 import {
   enterOnList,
   insertBlock,
@@ -55,6 +55,11 @@ const props = withDefaults(
 );
 
 const emit = defineEmits<{ "update:modelValue": [value: string] }>();
+
+// 预览 HTML：渲染内核与导出共用 lib/markdown（本组件不再经 MarkdownView 浅壳）
+const previewHtml = computed(() =>
+  renderMarkdown(props.previewSource, { user: props.user, imageBase: props.imageBase }),
+);
 
 // 本地模式态：仅 ref，不落 storage、不随文档保存
 const mode = ref<EditorMode>(props.defaultMode);
@@ -333,7 +338,7 @@ onBeforeUnmount(() => resizeObserver?.disconnect());
         @scroll="onPreviewScroll"
         @capture:load="onPreviewLoaded"
       >
-        <MarkdownView :source="previewSource" :user="user" :image-base="imageBase" />
+        <div class="md-body" v-html="previewHtml"></div>
       </div>
     </div>
   </div>

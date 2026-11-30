@@ -14,8 +14,8 @@ export interface ExportOptions {
   markdown: string;
   /** 数据目录参数（me/example…） */
   user?: string;
-  /** 资产 HTTP 基址（笔记传 /api/notes/assets，备忘传 /api/memos/assets） */
-  imageBase?: string;
+  /** 资产 HTTP 基址（必显式传入模块描述符值；备忘/笔记不同，禁止缺省） */
+  imageBase: string;
   /** 空标题时的兜底文件名（默认「未命名笔记」；备忘传「未命名备忘」） */
   fallbackName?: string;
 }
@@ -202,7 +202,7 @@ export async function buildExportHtml(opts: ExportOptions): Promise<BuiltExport>
   const title = opts.title.trim() || "未命名";
   const bodyHtml = renderMarkdown(opts.markdown, {
     user: opts.user,
-    imageBase: opts.imageBase ?? "/api/notes/assets",
+    imageBase: opts.imageBase,
   });
 
   const doc = new DOMParser().parseFromString(bodyHtml, "text/html");

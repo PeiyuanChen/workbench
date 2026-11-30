@@ -101,7 +101,7 @@ M3：`POST /api/timeline/generate?range=2026-03`（LLM 基于该范围待办+事
   期望：退出码 0，末行输出 `[笔记模块验收通过]`。覆盖笔记 API 全链（CRUD、真实文件夹
   新建/重命名/守卫、跨文件夹移动、图片资产与移动后链接按深度改写）、数据主权闸门
   （validate.py + 纯文本 .md 固定四键 frontmatter）、T2 迁移 CLI 沙箱复演（notes→memos、
-  冷备份不动、仓库外 zip、防重复执行预检拒绝）、pytest 全绿与前端 vue-tsc/build。
+  冷备份不动、仓库外 zip、防重复执行预检拒绝）、pytest 全绿与前端 vitest/vue-tsc/build。
   浏览器人工走查清单（五视图导航、备忘零回退、笔记三模式、文件夹与窄屏）见
   `docs/acceptance/notes-browser-walkthrough.md`，人工项由用户自查并记录。
 

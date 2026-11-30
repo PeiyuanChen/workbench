@@ -1,4 +1,4 @@
-// 图片尺寸 alt 约定（渲染层纯函数，MarkdownView 专用）。
+// 图片尺寸 alt 约定（渲染层纯函数，lib/markdown 的图片规则使用）。
 //
 // 写法（指令写在标准 Markdown 图片的 alt 字段里）：
 //   ![w=300](a.png)        宽 300px，高度等比

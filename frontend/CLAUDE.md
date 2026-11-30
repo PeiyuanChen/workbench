@@ -11,6 +11,35 @@
 - 拖拽：VueDraggable
 - M1 前端可先用 `prototype/index.html` 的静态版对照
 
+## 测试约定（A 步起）
+
+- **栈**：vitest@^3.2 + happy-dom + @vue/test-utils。Vite 固定 5.4 **不升级**
+  （vitest 4 需要 Vite 6+，禁用）。
+- **放置**：测试与源码同目录 `*.test.ts`（如 `lib/folders.test.ts`、
+  `composables/useAutoSave.test.ts`）；测试名与注释用**中文**。
+- **命令**：`npm test`（= `vitest run`），已接进 `scripts/accept-notes.sh` 前端段
+  （与 vue-tsc/build 并列，任一失败即脚本失败）。
+- **纯函数优先**：lib/ 下的解析、组树、URL 改写、文件名清洗用表驱动用例；
+  有生命周期的 composable 用 @vue/test-utils 挂最小宿主 + `vi.useFakeTimers()`。
+- 不开启 vitest globals，测试文件显式 `import { describe, it, expect, vi } from "vitest"`。
+
+## 文档编辑会话（DocSession）
+
+- 备忘/笔记共用 `composables/useDocSession.ts`：视图 setup 一行
+  `const s = useDocSession(MEMOS)`（或 `NOTES`），模板绑 `s.*`。会话内收草稿、
+  脏基线、自动保存、保存/离开/路由守卫、两段式删除、导出、图片上传；
+  列表渲染、快速记录/新建弹层、viewMode、文件夹树选择留在视图。
+- 模块差异只写在 `lib/modules.ts` 的描述符
+  `{ resource, imageBase, fallbackName, folders }`；组件/store/session 禁止再写死
+  资产基址或导出兜底名（历史上备忘/笔记两处缺省相反）。
+- 公共 store 动作（load/open/close/create/update/remove + uploadAsset）由
+  `stores/docStore.ts` 的 `createDocStore(descriptor)` 生成；笔记的文件夹三操作 +
+  folderTree 是工厂外扩展（ADR-0002）。
+- **folder 延迟提交**：自动保存（tick）不带 folder；显式保存/离开/路由离开才 PUT
+  folder（服务端此时才移动文件并按深度改写资产链接）。
+- `useAutoSave` 是会话内部实现，视图不再直接 import；单飞语义（后端 tmp 文件名
+  确定性）必须保留。
+
 ## 界面基准（见 prototype/index.html）
 
 - 左侧导航：四象限 / 待办 / 日历 / 时间线 / 备忘 / 笔记（#5 起六视图；📓笔记紧邻 📝备忘，不走 QuickAdd）。

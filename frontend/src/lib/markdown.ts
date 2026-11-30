@@ -10,12 +10,9 @@ import { parseImageSizeAlt } from "./imgSize";
 export interface MarkdownRenderOptions {
   /** 数据目录参数（me/example…），拼到图片请求 query 上 */
   user?: string;
-  /** 相对 assets/ 图片的 HTTP 前缀；null = 不改写（时间线 M3 前无图片） */
-  imageBase?: string | null;
+  /** 相对 assets/ 图片的 HTTP 前缀；null = 不改写。必须显式传入模块值（见 lib/modules） */
+  imageBase: string | null;
 }
-
-/** 备忘的资产基址（组件历史默认值）；笔记传 /api/notes/assets */
-export const DEFAULT_IMAGE_BASE = "/api/memos/assets";
 
 const PROTO_RE = /^[a-z][a-z0-9+.-]*:/i;
 
@@ -118,11 +115,7 @@ function getInstance(imageBase: string | null, user: string): MarkdownItInstance
   return md;
 }
 
-/** 渲染 Markdown 为 HTML 字符串（参数缺省时与备忘预览的历史行为一致） */
-export function renderMarkdown(
-  source: string,
-  opts: MarkdownRenderOptions = {},
-): string {
-  const imageBase = opts.imageBase === undefined ? DEFAULT_IMAGE_BASE : opts.imageBase;
-  return getInstance(imageBase, opts.user ?? "").render(source ?? "");
+/** 渲染 Markdown 为 HTML 字符串（imageBase 必须由调用方按模块显式传入） */
+export function renderMarkdown(source: string, opts: MarkdownRenderOptions): string {
+  return getInstance(opts.imageBase, opts.user ?? "").render(source ?? "");
 }
