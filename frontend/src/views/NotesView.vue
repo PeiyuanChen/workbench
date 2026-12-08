@@ -9,6 +9,7 @@
 // 新建弹层/文件夹弹层等列表级职责。
 // QuickAdd 不接入笔记（路由 meta 无 quickadd），新建走本视图按钮 + 弹层。
 import { computed, onMounted, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import { useNotesStore } from "../stores/notes";
 import { useUiStore } from "../stores/ui";
 import { useDocSession } from "../composables/useDocSession";
@@ -23,8 +24,21 @@ import type { NoteFolder } from "../types";
 
 const notes = useNotesStore();
 const ui = useUiStore();
+const route = useRoute();
+const router = useRouter();
 // 一行接上文档编辑会话（含 folder 延迟提交：自动保存不移动文件，显式保存才移动）
 const s = useDocSession(NOTES);
+
+// 全局检索跳转：/notes?open=<id> → 有未保存草稿先落盘，再打开详情；处理后清掉 query
+watch(
+  () => route.query.open,
+  async (id) => {
+    if (route.name !== "notes" || typeof id !== "string" || !id) return;
+    await s.openOther(id);
+    await router.replace({ query: { ...route.query, open: undefined } });
+  },
+  { immediate: true },
+);
 
 // 树选择：null = 全部笔记；"" = 根层散放；其余 = 文件夹 path（含其子树）
 const selectedFolder = ref<string | null>(null);

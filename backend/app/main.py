@@ -17,6 +17,7 @@ from app.api import (
     routes_memos,
     routes_note_assets,
     routes_notes,
+    routes_search,
     routes_timeline,
     routes_todos,
 )
@@ -82,5 +83,6 @@ app.include_router(routes_events.router)
 app.include_router(routes_memos.router)
 app.include_router(routes_assets.router)
 app.include_router(routes_notes.router)
+app.include_router(routes_search.router)
 app.include_router(routes_note_assets.router)
 app.include_router(routes_timeline.router)

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // 待办视图（M2）：勾选真实可用（complete/reopen）、行点击开编辑面板、
 // 底部"已完成"归档区（默认隐藏完成/放弃项——后端 scope=active 已滤）。
-import { onMounted, ref } from "vue";
+import { onMounted, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import ArchiveSection from "../components/ArchiveSection.vue";
 import TodoEditPanel from "../components/TodoEditPanel.vue";
 import { blockText, dueText } from "../lib/format";
@@ -11,9 +12,22 @@ import type { Todo } from "../types";
 
 const todos = useTodosStore();
 const ui = useUiStore();
+const route = useRoute();
+const router = useRouter();
 
 const editingUid = ref<string | null>(null);
 const writeError = ref("");
+
+// 全局检索跳转：/todos?focus=<uid> → 打开编辑面板（归档项也可定位）；处理后清掉 query
+watch(
+  () => route.query.focus,
+  (uid) => {
+    if (route.name !== "todos" || typeof uid !== "string" || !uid) return;
+    editingUid.value = uid;
+    void router.replace({ query: { ...route.query, focus: undefined } });
+  },
+  { immediate: true },
+);
 
 onMounted(() => {
   if (!todos.items.length && !todos.loading) todos.load(ui.user);
@@ -137,5 +151,6 @@ function timeText(t: Todo): string {
     <ArchiveSection @edit="(uid) => (editingUid = uid)" />
   </div>
 
-  <TodoEditPanel v-if="editingUid" :uid="editingUid" @close="editingUid = null" />
+  <!-- key：检索连续定位不同待办时强制重挂载并重新拉取（面板只在 onMounted 取数） -->
+  <TodoEditPanel v-if="editingUid" :key="editingUid" :uid="editingUid" @close="editingUid = null" />
 </template>
