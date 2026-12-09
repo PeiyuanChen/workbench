@@ -18,31 +18,31 @@ UID_RE = re.compile(r"^\d{8}T\d{6}-[0-9a-f]{4}@workbench\.local$")
 
 
 def _post(client: TestClient, payload: dict):
-    return client.post("/api/todos", params={"user": "tester"}, json=payload)
+    return client.post("/api/todos", json=payload)
 
 
 def _patch(client: TestClient, uid: str, payload: dict):
-    return client.patch(f"/api/todos/{uid}", params={"user": "tester"}, json=payload)
+    return client.patch(f"/api/todos/{uid}", json=payload)
 
 
 def _action(client: TestClient, uid: str, action: str):
-    return client.post(f"/api/todos/{uid}/{action}", params={"user": "tester"})
+    return client.post(f"/api/todos/{uid}/{action}")
 
 
 def _list(client: TestClient, **params):
-    return client.get("/api/todos", params={"user": "tester", **params}).json()
+    return client.get("/api/todos", params=params).json()
 
 
-def _read(tester_dir: Path) -> dict:
-    return ics_store.read_calendar(tester_dir)
+def _read(me_dir: Path) -> dict:
+    return ics_store.read_calendar(me_dir)
 
 
-def _raw(tester_dir: Path) -> str:
-    return (tester_dir / "calendar.ics").read_text(encoding="utf-8")
+def _raw(me_dir: Path) -> str:
+    return (me_dir / "calendar.ics").read_text(encoding="utf-8")
 
 
-def _reparseable(tester_dir: Path) -> None:
-    Calendar.from_ical((tester_dir / "calendar.ics").read_bytes())
+def _reparseable(me_dir: Path) -> None:
+    Calendar.from_ical((me_dir / "calendar.ics").read_bytes())
 
 
 def _top_uid(client: TestClient, part: str = "task-read-book") -> str:
@@ -52,7 +52,7 @@ def _top_uid(client: TestClient, part: str = "task-read-book") -> str:
 # ---------------------------------------------------------------- POST
 
 
-def test_post_todo_minimal(client: TestClient, tester_dir: Path) -> None:
+def test_post_todo_minimal(client: TestClient, me_dir: Path) -> None:
     r = _post(client, {"summary": "新建待办"})
     assert r.status_code == 200
     body = r.json()
@@ -65,12 +65,12 @@ def test_post_todo_minimal(client: TestClient, tester_dir: Path) -> None:
     assert t["quadrant"] == "q4" and t["has_time"] == "unscheduled"
     assert t["created"] and t["dtstamp"]
     assert t["children"] == [] and t["progress"] is None
-    _reparseable(tester_dir)
-    stored = next(x for x in _read(tester_dir)["todos"] if x["uid"] == t["uid"])
+    _reparseable(me_dir)
+    stored = next(x for x in _read(me_dir)["todos"] if x["uid"] == t["uid"])
     assert stored["summary"] == "新建待办"
 
 
-def test_post_todo_full_fields_naive_as_shanghai(client: TestClient, tester_dir: Path) -> None:
+def test_post_todo_full_fields_naive_as_shanghai(client: TestClient, me_dir: Path) -> None:
     r = _post(client, {
         "summary": "全字段任务", "description": "描述文本",
         "important": True, "urgent": True,
@@ -84,11 +84,11 @@ def test_post_todo_full_fields_naive_as_shanghai(client: TestClient, tester_dir:
     assert t["dtstart"] == "2026-09-20T14:00:00+08:00"
     assert t["duration_minutes"] == 90
     assert t["description"] == "描述文本"
-    raw = _raw(tester_dir)
+    raw = _raw(me_dir)
     assert "X-IMPORTANT:TRUE" in raw and "X-URGENT:TRUE" in raw
     assert "TZID=Asia/Shanghai:20260920T180000" in raw
     assert "工作" in raw and "评审" in raw
-    _reparseable(tester_dir)
+    _reparseable(me_dir)
 
 
 def test_post_todo_tz_aware_converted_to_shanghai(client: TestClient) -> None:
@@ -96,14 +96,14 @@ def test_post_todo_tz_aware_converted_to_shanghai(client: TestClient) -> None:
     assert r.json()["data"]["due"] == "2026-09-21T02:00:00+08:00"
 
 
-def test_post_todo_all_day_value_date(client: TestClient, tester_dir: Path) -> None:
+def test_post_todo_all_day_value_date(client: TestClient, me_dir: Path) -> None:
     r = _post(client, {
         "summary": "全天事项", "dtstart": "2026-09-20",
         "all_day": True, "duration_minutes": 2 * 1440,
     })
     t = r.json()["data"]
     assert t["all_day"] is True and t["dtstart"] == "2026-09-20"
-    assert "DTSTART;VALUE=DATE:20260920" in _raw(tester_dir)
+    assert "DTSTART;VALUE=DATE:20260920" in _raw(me_dir)
 
 
 def test_post_todo_with_parent_returns_parent_node(client: TestClient) -> None:
@@ -142,32 +142,32 @@ def test_post_todo_parent_must_be_top_level(client: TestClient) -> None:
 
 
 def test_post_todo_uid_conflict_500_keeps_file(
-    client: TestClient, tester_dir: Path, monkeypatch: pytest.MonkeyPatch
+    client: TestClient, me_dir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """uid 冲突（理论不该发生）→ 500 且旧文件保留。"""
     from app.service import todo_write
 
     existing = _list(client, scope="all")["items"][0]["uid"]
     monkeypatch.setattr(todo_write, "new_uid", lambda: existing)
-    before = (tester_dir / "calendar.ics").read_bytes()
+    before = (me_dir / "calendar.ics").read_bytes()
     r = _post(client, {"summary": "冲突任务"})
     assert r.status_code == 500
-    assert (tester_dir / "calendar.ics").read_bytes() == before
+    assert (me_dir / "calendar.ics").read_bytes() == before
 
 
 # ---------------------------------------------------------------- PATCH
 
 
-def test_patch_partial_keeps_other_components(client: TestClient, tester_dir: Path) -> None:
+def test_patch_partial_keeps_other_components(client: TestClient, me_dir: Path) -> None:
     """往返 diff（SPEC-M2 §3）：改一条，其余组件逐条字段无损。"""
-    before = _read(tester_dir)
+    before = _read(me_dir)
     uid = _top_uid(client)
     r = _patch(client, uid, {"summary": "读书(改)", "important": True})
     assert r.status_code == 200
     node = r.json()["data"]
     assert node["uid"] == uid and node["summary"] == "读书(改)"
     assert node["important"] is True and node["quadrant"] == "q2"
-    after = _read(tester_dir)
+    after = _read(me_dir)
     for b in before["todos"]:
         a = next(t for t in after["todos"] if t["uid"] == b["uid"])
         if b["uid"] == uid:
@@ -179,7 +179,7 @@ def test_patch_partial_keeps_other_components(client: TestClient, tester_dir: Pa
         else:
             assert a == b, f"未修改组件字段丢失: {b['uid']}"
     assert after["events"] == before["events"]
-    _reparseable(tester_dir)
+    _reparseable(me_dir)
 
 
 def test_patch_rejects_status(client: TestClient) -> None:
@@ -196,13 +196,13 @@ def test_patch_unknown_field_rejected(client: TestClient) -> None:
     assert r.status_code == 422 and "不接受的字段" in r.json()["detail"]
 
 
-def test_patch_explicit_null_clears_due(client: TestClient, tester_dir: Path) -> None:
+def test_patch_explicit_null_clears_due(client: TestClient, me_dir: Path) -> None:
     """显式 null = 清除字段：DUE 从文件里消失（未排期化）。"""
     uid = _top_uid(client, "pay-insurance")  # 样例中该条有 DUE
     r = _patch(client, uid, {"due": None})
     assert r.json()["data"]["due"] is None
     assert r.json()["data"]["has_time"] == "unscheduled"
-    stored = next(t for t in _read(tester_dir)["todos"] if t["uid"] == uid)
+    stored = next(t for t in _read(me_dir)["todos"] if t["uid"] == uid)
     assert stored["due"] is None
 
 
@@ -240,29 +240,29 @@ def test_patch_404(client: TestClient) -> None:
 # ---------------------------------------------------------------- 状态动作
 
 
-def test_complete_idempotent_no_rewrite(client: TestClient, tester_dir: Path) -> None:
+def test_complete_idempotent_no_rewrite(client: TestClient, me_dir: Path) -> None:
     uid = _top_uid(client)
     t1 = _action(client, uid, "complete").json()["data"]
     assert t1["status"] == "COMPLETED" and t1["completed"]
-    bytes1 = (tester_dir / "calendar.ics").read_bytes()
+    bytes1 = (me_dir / "calendar.ics").read_bytes()
     t2 = _action(client, uid, "complete").json()["data"]
     assert t2["completed"] == t1["completed"], "幂等：COMPLETED 时间戳不变"
-    assert (tester_dir / "calendar.ics").read_bytes() == bytes1, "幂等：不落盘不产生备份"
+    assert (me_dir / "calendar.ics").read_bytes() == bytes1, "幂等：不落盘不产生备份"
     # 决策 A：完成后默认列表消失、归档区可见
     assert not any(i["uid"] == uid for i in _list(client)["items"])
     assert any(i["uid"] == uid and i["status"] == "COMPLETED"
                for i in _list(client, scope="archived")["items"])
 
 
-def test_reopen_clears_completed(client: TestClient, tester_dir: Path) -> None:
+def test_reopen_clears_completed(client: TestClient, me_dir: Path) -> None:
     uid = _top_uid(client)
     _action(client, uid, "complete")
     t = _action(client, uid, "reopen").json()["data"]
     assert t["status"] == "NEEDS-ACTION" and t["completed"] is None
-    stored = next(x for x in _read(tester_dir)["todos"] if x["uid"] == uid)
+    stored = next(x for x in _read(me_dir)["todos"] if x["uid"] == uid)
     assert stored["completed"] is None
     assert stored["status"] == "NEEDS-ACTION"
-    _reparseable(tester_dir)
+    _reparseable(me_dir)
 
 
 def test_abandon_and_reopen_cancelled(client: TestClient) -> None:
@@ -277,11 +277,11 @@ def test_abandon_and_reopen_cancelled(client: TestClient) -> None:
     assert any(i["uid"] == uid for i in _list(client)["items"])
 
 
-def test_abandon_clears_completed_timestamp(client: TestClient, tester_dir: Path) -> None:
+def test_abandon_clears_completed_timestamp(client: TestClient, me_dir: Path) -> None:
     uid = _top_uid(client)
     _action(client, uid, "complete")
     _action(client, uid, "abandon")
-    stored = next(x for x in _read(tester_dir)["todos"] if x["uid"] == uid)
+    stored = next(x for x in _read(me_dir)["todos"] if x["uid"] == uid)
     assert stored["status"] == "CANCELLED" and stored["completed"] is None
 
 
@@ -330,7 +330,7 @@ def test_scope_param_semantics(client: TestClient) -> None:
     assert len(active_parent["children"]) == 3
     assert sum(1 for c in active_parent["children"] if c["status"] == "COMPLETED") == 2
     # 非法 scope → 422
-    assert client.get("/api/todos", params={"user": "tester", "scope": "bogus"}).status_code == 422
+    assert client.get("/api/todos", params={"scope": "bogus"}).status_code == 422
 
 
 def test_default_scope_is_active(client: TestClient) -> None:
@@ -342,13 +342,13 @@ def test_default_scope_is_active(client: TestClient) -> None:
 # ---------------------------------------------------------------- DELETE
 
 
-def test_delete_leaf_and_others_intact(client: TestClient, tester_dir: Path) -> None:
-    before = _read(tester_dir)
+def test_delete_leaf_and_others_intact(client: TestClient, me_dir: Path) -> None:
+    before = _read(me_dir)
     uid = _top_uid(client)
-    r = client.delete(f"/api/todos/{uid}", params={"user": "tester"})
+    r = client.delete(f"/api/todos/{uid}")
     assert r.status_code == 200
     assert r.json() == {"ok": True, "data": {"deleted": [uid]}}
-    after = _read(tester_dir)
+    after = _read(me_dir)
     assert {t["uid"] for t in after["todos"]} == {t["uid"] for t in before["todos"]} - {uid}
     # 往返 diff：其余 13 条逐条全等、事件不变
     for b in before["todos"]:
@@ -357,25 +357,25 @@ def test_delete_leaf_and_others_intact(client: TestClient, tester_dir: Path) -> 
         a = next(t for t in after["todos"] if t["uid"] == b["uid"])
         assert a == b, f"未修改组件字段丢失: {b['uid']}"
     assert after["events"] == before["events"]
-    _reparseable(tester_dir)
-    assert client.get(f"/api/todos/{uid}", params={"user": "tester"}).status_code == 404
+    _reparseable(me_dir)
+    assert client.get(f"/api/todos/{uid}").status_code == 404
 
 
-def test_delete_parent_cascades_children(client: TestClient, tester_dir: Path) -> None:
+def test_delete_parent_cascades_children(client: TestClient, me_dir: Path) -> None:
     """决策 C：删除父任务级联物理删除全部子任务，返回被删 uid 数组。"""
     parent = next(i for i in _list(client, scope="all")["items"] if "q3-review-parent" in i["uid"])
     child_uids = [c["uid"] for c in parent["children"]]
-    r = client.delete(f"/api/todos/{parent['uid']}", params={"user": "tester"})
+    r = client.delete(f"/api/todos/{parent['uid']}")
     deleted = set(r.json()["data"]["deleted"])
     assert deleted == {parent["uid"], *child_uids}
-    after_uids = {t["uid"] for t in _read(tester_dir)["todos"]}
+    after_uids = {t["uid"] for t in _read(me_dir)["todos"]}
     assert not (deleted & after_uids), "父 + 全部子任务应物理移除"
     assert len(after_uids) == 14 - 1 - len(child_uids)
-    _reparseable(tester_dir)
+    _reparseable(me_dir)
 
 
 def test_delete_404(client: TestClient) -> None:
-    r = client.delete("/api/todos/no-such@x", params={"user": "tester"})
+    r = client.delete("/api/todos/no-such@x")
     assert r.status_code == 404 and "不存在" in r.json()["detail"]
 
 

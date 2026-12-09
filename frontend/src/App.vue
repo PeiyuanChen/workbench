@@ -1,15 +1,11 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useRoute } from "vue-router";
 import QuickAdd from "./components/QuickAdd.vue";
 import AppIcon from "./components/AppIcon.vue";
 import SearchPanel from "./components/SearchPanel.vue";
 import { useUiStore } from "./stores/ui";
-import { useTodosStore } from "./stores/todos";
-import { useEventsStore } from "./stores/events";
 import { useMemosStore } from "./stores/memos";
-import { useNotesStore } from "./stores/notes";
-import { useTimelineStore } from "./stores/timeline";
 import { todayCN } from "./lib/format";
 
 const ui = useUiStore();
@@ -34,17 +30,6 @@ const showQuickadd = computed(() => {
 });
 // 备忘视图记备忘，四象限/待办记待办（frontend/CLAUDE.md 界面基准）
 const quickaddMode = computed<"todo" | "memo">(() => (route.name === "memos" ? "memo" : "todo"));
-
-function reloadAll() {
-  useTodosStore().load(ui.user);
-  useEventsStore().load(ui.user);
-  memos.load(ui.user);
-  useNotesStore().load(ui.user);
-  useTimelineStore().load(ui.user);
-}
-
-// 切换数据目录（me ↔ example）时全量刷新
-watch(() => ui.user, reloadAll);
 
 // 全局检索：Ctrl+K / Cmd+K 唤起（面板内 Esc 关闭由 BaseModal 处理）
 const searchOpen = ref(false);
@@ -107,13 +92,6 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onGlobalKey));
           <span class="ico"><AppIcon :name="n.icon" /></span> {{ n.label }}
         </router-link>
       </nav>
-      <div class="sidebar-foot">
-        数据目录（data/users/）
-        <select v-model="ui.user">
-          <option value="me">me（我的真实数据）</option>
-          <option value="example">example（示例数据）</option>
-        </select>
-      </div>
     </aside>
 
     <main class="main">

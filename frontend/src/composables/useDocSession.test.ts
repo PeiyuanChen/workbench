@@ -97,7 +97,7 @@ function mountSession(descriptor: typeof MEMOS | typeof NOTES, store: unknown) {
   let s!: ReturnType<typeof useDocSession<any, any, any>>;
   const Host = defineComponent({
     setup() {
-      s = useDocSession(descriptor as any, { store: store as any, user: () => "me" });
+      s = useDocSession(descriptor as any, { store: store as any });
       return () => h("div");
     },
   });
@@ -345,7 +345,6 @@ describe("导出与上传", () => {
       expect.objectContaining({
         title: "未保存标题",
         markdown: expect.stringContaining("未保存正文"),
-        user: "me",
         imageBase: MEMOS.imageBase,
         fallbackName: MEMOS.fallbackName,
       }),
@@ -359,11 +358,11 @@ describe("导出与上传", () => {
     notesSession.draft.folder = "读书";
     const file = new File(["x"], "x.png", { type: "image/png" });
     await notesSession.uploadImage(file);
-    expect(noteStore.uploadAsset).toHaveBeenCalledWith(file, "me", "读书");
+    expect(noteStore.uploadAsset).toHaveBeenCalledWith(file, "读书");
 
     const memoStore = makeStore<Memo, MemoCreate, MemoUpdate>(makeMemo());
     const memosSession = mountSession(MEMOS, memoStore).s;
     await memosSession.uploadImage(file);
-    expect(memoStore.uploadAsset).toHaveBeenCalledWith(file, "me", undefined);
+    expect(memoStore.uploadAsset).toHaveBeenCalledWith(file, undefined);
   });
 });

@@ -4,12 +4,10 @@
 // 数据源 = GET /api/todos?scope=archived（决策 A），展开时才拉取。
 import { ref } from "vue";
 import { useTodosStore } from "../stores/todos";
-import { useUiStore } from "../stores/ui";
 
 const emit = defineEmits<{ edit: [uid: string] }>();
 
 const todos = useTodosStore();
-const ui = useUiStore();
 const open = ref(false);
 const busyUid = ref("");
 const error = ref("");
@@ -22,7 +20,7 @@ async function toggle() {
 async function refresh() {
   error.value = "";
   try {
-    await todos.loadArchived(ui.user);
+    await todos.loadArchived();
   } catch (e) {
     error.value = e instanceof Error ? e.message : String(e);
   }
@@ -33,7 +31,7 @@ async function restore(uid: string) {
   busyUid.value = uid;
   error.value = "";
   try {
-    await todos.reopen(uid, ui.user);
+    await todos.reopen(uid);
   } catch (e) {
     error.value = e instanceof Error ? e.message : String(e);
   } finally {

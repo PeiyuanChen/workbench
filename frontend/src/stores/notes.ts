@@ -17,35 +17,34 @@ export const useNotesStore = defineStore("notes", () => {
   const folderTree = computed<FolderNode[]>(() => buildFolderTree(folders.value));
 
   /** 列表响应额外带 folders；包装公共 load 同步文件夹状态。 */
-  async function load(user: string) {
-    const resp = await core.load(user);
+  async function load() {
+    const resp = await core.load();
     folders.value = resp?.folders ?? [];
   }
 
   // ------------------------------------------------------------- 文件夹三操作
 
   /** POST /api/notes/folders：支持多层嵌套（中间层一并创建） */
-  async function createFolder(path: string, user: string): Promise<NoteFolder> {
-    const folder = await postJson<NoteFolder>("notes/folders", { path }, { user });
-    await load(user);
+  async function createFolder(path: string): Promise<NoteFolder> {
+    const folder = await postJson<NoteFolder>("notes/folders", { path });
+    await load();
     return folder;
   }
 
   /** PUT /api/notes/folders：同父目录重命名（跨父移动后端 422，中文 detail 原样抛出） */
-  async function renameFolder(path: string, newPath: string, user: string): Promise<NoteFolder> {
+  async function renameFolder(path: string, newPath: string): Promise<NoteFolder> {
     const folder = await putJson<NoteFolder>(
       "notes/folders",
       { path, new_path: newPath },
-      { user },
     );
-    await load(user);
+    await load();
     return folder;
   }
 
   /** DELETE /api/notes/folders：仅空文件夹可删，非空后端 422 中文提示 */
-  async function deleteFolder(path: string, user: string) {
-    await delJson<{ path: string }>("notes/folders", { path, user });
-    await load(user);
+  async function deleteFolder(path: string) {
+    await delJson<{ path: string }>("notes/folders", { path });
+    await load();
   }
 
   return {

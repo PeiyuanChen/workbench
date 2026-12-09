@@ -35,11 +35,11 @@ export const useEventsStore = defineStore("events", () => {
     return map;
   });
 
-  async function load(user: string) {
+  async function load() {
     loading.value = true;
     error.value = "";
     try {
-      const resp = await getJson<EventsResp>("events", { month: monthKey.value, user });
+      const resp = await getJson<EventsResp>("events", { month: monthKey.value });
       items.value = resp.items;
     } catch (e) {
       error.value = String(e);
@@ -64,28 +64,28 @@ export const useEventsStore = defineStore("events", () => {
   }
 
   /** 编辑表单数据源：GET /api/events/{uid}（含 dtend/description/alarms） */
-  async function fetchOne(uid: string, user: string): Promise<EventDetail> {
-    return getJson<EventDetail>(`events/${encodeURIComponent(uid)}`, { user });
+  async function fetchOne(uid: string): Promise<EventDetail> {
+    return getJson<EventDetail>(`events/${encodeURIComponent(uid)}`);
   }
 
   // 写 action：成功后一律重拉当前 monthKey 聚合——月聚合是现场计算的视图
   // （视图 ≠ 数据），跨月编辑/删除也能得到正确的当月结果；失败抛给调用方。
 
-  async function create(payload: EventCreate, user: string): Promise<EventDetail> {
-    const e = await postJson<EventDetail>("events", payload, { user });
-    await load(user);
+  async function create(payload: EventCreate): Promise<EventDetail> {
+    const e = await postJson<EventDetail>("events", payload);
+    await load();
     return e;
   }
 
-  async function patch(uid: string, payload: EventPatch, user: string): Promise<EventDetail> {
-    const e = await patchJson<EventDetail>(`events/${encodeURIComponent(uid)}`, payload, { user });
-    await load(user);
+  async function patch(uid: string, payload: EventPatch): Promise<EventDetail> {
+    const e = await patchJson<EventDetail>(`events/${encodeURIComponent(uid)}`, payload);
+    await load();
     return e;
   }
 
-  async function remove(uid: string, user: string): Promise<string[]> {
-    const data = await delJson<DeleteResp>(`events/${encodeURIComponent(uid)}`, { user });
-    await load(user);
+  async function remove(uid: string): Promise<string[]> {
+    const data = await delJson<DeleteResp>(`events/${encodeURIComponent(uid)}`);
+    await load();
     return data.deleted;
   }
 

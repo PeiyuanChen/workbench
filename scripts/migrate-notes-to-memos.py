@@ -20,7 +20,7 @@
 用法（git-bash 仓库根）：
     backend/.venv/Scripts/python.exe scripts/migrate-notes-to-memos.py
     backend/.venv/Scripts/python.exe scripts/migrate-notes-to-memos.py \
-        --user-dir data/users/me --backup-dir D:/backups
+        --user-dir data --backup-dir D:/backups
 """
 
 from __future__ import annotations
@@ -37,7 +37,7 @@ from pathlib import Path
 import frontmatter
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_USER_DIR = REPO_ROOT / "data" / "users" / "me"
+DEFAULT_USER_DIR = REPO_ROOT / "data"
 # 票 #3 与 ADR 0001 均要求备份在仓库外：默认仓库同级 .migration-backups/
 DEFAULT_BACKUP_DIR = REPO_ROOT.parent / ".migration-backups"
 

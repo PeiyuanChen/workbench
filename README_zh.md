@@ -47,10 +47,10 @@
 
 | 数据 | 格式 | 位置 |
 | --- | --- | --- |
-| 待办 + 日历事件 | iCalendar `.ics`（RFC 5545） | `data/users/{用户}/calendar.ics` |
-| 备忘 | Markdown（YAML frontmatter，id 前缀 `memo-`） | `data/users/{用户}/memos/YYYY-MM-DD-标题.md` |
-| 笔记 | Markdown（YAML frontmatter，id 前缀 `note-`） | `data/users/{用户}/notes/<文件夹>/YYYY-MM-DD-标题.md` |
-| 时间线 | Markdown（YAML frontmatter） | `data/users/{用户}/timeline/YYYY/MM.md` |
+| 待办 + 日历事件 | iCalendar `.ics`（RFC 5545） | `data/calendar.ics` |
+| 备忘 | Markdown（YAML frontmatter，id 前缀 `memo-`） | `data/memos/YYYY-MM-DD-标题.md` |
+| 笔记 | Markdown（YAML frontmatter，id 前缀 `note-`） | `data/notes/<文件夹>/YYYY-MM-DD-标题.md` |
+| 时间线 | Markdown（YAML frontmatter） | `data/timeline/YYYY/MM.md` |
 
 没有本应用，这些文件也能用记事本、Obsidian、Apple/Google 日历、任意 CalDAV 客户端打开。
 **软件只是一层皮**：直接用文本编辑器改 `calendar.ics`，刷新页面即生效。
@@ -65,9 +65,7 @@ workbench/
 ├─ backend/        # FastAPI 后端（api → service → datastore 单向依赖；API 参考见 backend/README.md）
 ├─ frontend/       # Vue 3 + Vite + TS + Tailwind + Pinia
 ├─ scripts/        # 一键启动 dev.sh 与各里程碑验收脚本
-├─ data/users/
-│  ├─ me/          # 你的实际数据目录
-│  └─ example/     # 示例数据（演示/测试，可随时改着玩）
+├─ data/           # 你的数据根：calendar.ics、memos/、notes/、timeline/（首次写入自动创建；gitignore）
 ├─ data-samples/   # 参考样例 + validate.py 契约校验器
 ├─ prototype/      # 静态原型（布局基准）
 └─ CLAUDE.md       # 项目工作守则（数据契约、技术栈、里程碑）
@@ -84,6 +82,8 @@ Windows git-bash，仓库根目录执行：
 
 ```bash
 bash scripts/dev.sh
+# 指定数据根（业务文件直接放在 E:/jack 下）：
+WORKBENCH_DATA=E:/jack bash scripts/dev.sh
 ```
 
 脚本一次完成：起 FastAPI 后端（:8000）→ 起 Vite 前端（:5173）→ 探活通过后自动打开
@@ -92,13 +92,17 @@ bash scripts/dev.sh
 
 > 首次运行前需准备好后端虚拟环境（见下节"手动启动"），否则脚本会报找不到解释器。
 
-浏览器打开 **http://127.0.0.1:5173**，侧栏底部可切换数据源：
+浏览器打开 **http://127.0.0.1:5173**。这是单机单用户工作台：直接读写数据根
+（默认 `data/`，初始为空态，无数据源切换器）。要换到别的目录，设置
+`WORKBENCH_DATA` 即可（例如 `WORKBENCH_DATA=E:/jack`），文件会直接放在
+`E:/jack/calendar.ics`、`E:/jack/memos/` 等位置。
 
-- `me` —— 你自己的数据目录（应用默认使用，初始为空态）；
-- `example` —— 示例数据，切过去即可看到完整效果。
-
-想看到自己的真实数据：把 `.ics` / `.md` 文件放进 `data/users/me/`
+想看到自己的真实数据：把 `.ics` / `.md` 文件放进 `data/`
 （结构见上表），刷新页面即可；直接用文本编辑器改文件，刷新即变。
+
+> 从旧布局 `data/users/me/` 升级？执行一次
+> `backend/.venv/Scripts/python.exe scripts/migrate-data-root.py`；脚本会先写仓外 zip 备份，
+> 且拒绝覆盖已有数据。
 
 ## 手动启动（分别调试前后端时用）
 
@@ -124,8 +128,7 @@ uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 
 | 变量 | 作用 | 默认 |
 | --- | --- | --- |
-| `WORKBENCH_USER` | 默认用户目录（未传 `?user=` 时用） | `me` |
-| `WORKBENCH_DATA` | 数据总根（仍按 `users/{user}/` 组织） | 仓库内 `data/` |
+| `WORKBENCH_DATA` | 数据根本身（建议绝对路径，如 `E:/jack`），业务文件直接放其下 | 仓库内 `data/` |
 
 ### 前端
 
@@ -150,7 +153,7 @@ API 参考（全部端点、查询参数、写操作语义）统一在 **[backen
 cd backend && uv run pytest        # 或 .venv 下：python -m pytest
 
 # 数据契约校验（字段合法性、UID 唯一、frontmatter 完整）
-python data-samples/validate.py data/users/example
+python data-samples/validate.py data
 ```
 
 ## 里程碑

@@ -11,8 +11,8 @@ from fastapi.testclient import TestClient
 
 
 def _get(client: TestClient, q: str | None = None, **params):
-    """统一带 user；q 为 None 时不传（用于缺参用例）。"""
-    query = {"user": "tester", **params}
+    """q 为 None 时不传（用于缺参用例）。"""
+    query = dict(params)
     if q is not None:
         query["q"] = q
     return client.get("/api/search", params=query)
@@ -57,10 +57,10 @@ def test_search_chinese_substring(client: TestClient) -> None:
     assert all(i["snippet"] for i in body["items"])
 
 
-def test_page_and_cache_both_hit_pagecache(client: TestClient, tester_dir: Path) -> None:
+def test_page_and_cache_both_hit_pagecache(client: TestClient, me_dir: Path) -> None:
     """任意子串语义：page / cache / PageCache 都命中同一篇。"""
     _write_note(
-        tester_dir,
+        me_dir,
         "2026-12-01-pagecache.md",
         note_id="20261201-note-pagecache",
         title="PageCache 笔记",
@@ -97,10 +97,10 @@ def test_search_snippet_fields_and_date(client: TestClient) -> None:
     assert "_title_hit" not in hit and "_hits" not in hit
 
 
-def test_search_title_hit_ranks_first(client: TestClient, tester_dir: Path) -> None:
+def test_search_title_hit_ranks_first(client: TestClient, me_dir: Path) -> None:
     """标题命中优先于正文命中，日期更晚也不能反超。"""
     _write_note(
-        tester_dir,
+        me_dir,
         "2026-12-02-zzunique-body.md",
         note_id="20261202-note-zzunique-body",
         title="正文命中",
@@ -108,7 +108,7 @@ def test_search_title_hit_ranks_first(client: TestClient, tester_dir: Path) -> N
         created="2026-12-02",
     )
     _write_note(
-        tester_dir,
+        me_dir,
         "2020-01-01-zzunique-title.md",
         note_id="20200101-note-zzunique-title",
         title="zzunique 标题",
@@ -130,12 +130,12 @@ def test_search_includes_archived_todos(client: TestClient) -> None:
     assert hit["status"] == "COMPLETED"
 
 
-def test_search_reflects_external_edits(client: TestClient, tester_dir: Path) -> None:
+def test_search_reflects_external_edits(client: TestClient, me_dir: Path) -> None:
     """B1 的核心保证：不缓存、不建索引，外部改文件后下一次查询立即可见。"""
     filename = "2026-12-03-freshness.md"
-    path = tester_dir / "notes" / filename
+    path = me_dir / "notes" / filename
     _write_note(
-        tester_dir,
+        me_dir,
         filename,
         note_id="20261203-note-freshness",
         title="外部编辑验证",
@@ -157,9 +157,9 @@ def test_search_reflects_external_edits(client: TestClient, tester_dir: Path) ->
     assert _get(client, "fresh-token").json()["count"] == 0
 
 
-def test_search_bad_markdown_skipped(client: TestClient, tester_dir: Path) -> None:
+def test_search_bad_markdown_skipped(client: TestClient, me_dir: Path) -> None:
     """坏文件（非法 UTF-8）跳过，不影响其它命中，也不返回 500。"""
-    bad = tester_dir / "notes" / "bad.md"
+    bad = me_dir / "notes" / "bad.md"
     bad.write_bytes(b"\xff\xfe\x00broken")
     res = _get(client, "架构")
     assert res.status_code == 200

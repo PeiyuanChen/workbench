@@ -1,4 +1,4 @@
-"""备忘图片资产接口测试（T1 改名后走 /api/memos/assets）：上传/取图/安全闸门/用户隔离/富文本正文往返。"""
+"""备忘图片资产接口测试（T1 改名后走 /api/memos/assets）：上传/取图/安全闸门/富文本正文往返。"""
 
 import base64
 import re
@@ -22,10 +22,9 @@ WEBP_HEAD = b"RIFF" + b"\x00\x00\x00\x00" + b"WEBPVP8 " + b"0" * 12
 NAME_RE = re.compile(r"^\d{8}-\d{6}-[0-9a-f]{8}\.(png|jpg|jpeg|gif|webp)$")
 
 
-def _upload(client: TestClient, filename: str, data: bytes, ctype: str = "image/png", user: str = "tester"):
+def _upload(client: TestClient, filename: str, data: bytes, ctype: str = "image/png"):
     return client.post(
         "/api/memos/assets",
-        params={"user": user},
         files={"file": (filename, data, ctype)},
     )
 
@@ -33,7 +32,7 @@ def _upload(client: TestClient, filename: str, data: bytes, ctype: str = "image/
 # ------------------------------------------------------------------ 上传/回读
 
 
-def test_upload_then_get_roundtrip(client: TestClient, tester_dir: Path) -> None:
+def test_upload_then_get_roundtrip(client: TestClient, me_dir: Path) -> None:
     r = _upload(client, "tiny.png", PNG_1X1)
     assert r.status_code == 200, r.text
     d = r.json()["data"]
@@ -42,10 +41,10 @@ def test_upload_then_get_roundtrip(client: TestClient, tester_dir: Path) -> None
     assert d["size"] == len(PNG_1X1)
     assert d["content_type"] == "image/png"
 
-    on_disk = tester_dir / "memos" / "assets" / d["name"]
+    on_disk = me_dir / "memos" / "assets" / d["name"]
     assert on_disk.read_bytes() == PNG_1X1  # 字节级原样落盘
 
-    g = client.get(f"/api/memos/assets/{d['name']}", params={"user": "tester"})
+    g = client.get(f"/api/memos/assets/{d['name']}")
     assert g.status_code == 200
     assert g.content == PNG_1X1
     assert g.headers["content-type"] == "image/png"
@@ -67,29 +66,29 @@ def test_upload_other_kinds_ok(client: TestClient, filename: str, data: bytes) -
 
 
 @pytest.mark.parametrize("filename", ["evil.svg", "evil.exe", "evil.html", "noext"])
-def test_reject_bad_extension(client: TestClient, tester_dir: Path, filename: str) -> None:
+def test_reject_bad_extension(client: TestClient, me_dir: Path, filename: str) -> None:
     r = _upload(client, filename, PNG_1X1)
     assert r.status_code == 422
-    assert not (tester_dir / "memos" / "assets").exists() or not list(
-        (tester_dir / "memos" / "assets").iterdir()
+    assert not (me_dir / "memos" / "assets").exists() or not list(
+        (me_dir / "memos" / "assets").iterdir()
     )
 
 
-def test_reject_extension_content_mismatch(client: TestClient, tester_dir: Path) -> None:
+def test_reject_extension_content_mismatch(client: TestClient, me_dir: Path) -> None:
     r = _upload(client, "fake.png", b"not an image")
     assert r.status_code == 422
     assert "扩展名不符" in r.json()["detail"]
-    assert not (tester_dir / "memos" / "assets").exists()
+    assert not (me_dir / "memos" / "assets").exists()
 
 
 def test_reject_oversize_before_write(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch, tester_dir: Path
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, me_dir: Path
 ) -> None:
     monkeypatch.setattr(asset_store, "MAX_ASSET_BYTES", 64)
     r = _upload(client, "big.png", b"0" * 1024)
     assert r.status_code == 422
     assert "过大" in r.json()["detail"]
-    assets = tester_dir / "memos" / "assets"
+    assets = me_dir / "memos" / "assets"
     assert not assets.exists() or not list(assets.iterdir())  # 无目标、无 .tmp 残留
 
 
@@ -100,31 +99,25 @@ def test_reject_oversize_before_write(
     "foo.TMP", "-leading.png", "has space.png",
 ])
 def test_get_illegal_name_blocked(client: TestClient, name: str) -> None:
-    r = client.get(f"/api/memos/assets/{name}", params={"user": "tester"})
+    r = client.get(f"/api/memos/assets/{name}")
     assert r.status_code >= 400
     assert b"---" not in r.content  # 绝不返回任何 markdown/frontmatter 字节
 
 
 def test_get_missing_is_404(client: TestClient) -> None:
-    r = client.get("/api/memos/assets/20200101-000000-abcd1234.png", params={"user": "tester"})
+    r = client.get("/api/memos/assets/20200101-000000-abcd1234.png")
     assert r.status_code == 404
 
 
-def test_assets_dir_excluded_from_memo_list(client: TestClient, tester_dir: Path) -> None:
-    before = client.get("/api/memos", params={"user": "tester"}).json()["count"]
-    assets = tester_dir / "memos" / "assets"
+def test_assets_dir_excluded_from_memo_list(client: TestClient, me_dir: Path) -> None:
+    before = client.get("/api/memos").json()["count"]
+    assets = me_dir / "memos" / "assets"
     assets.mkdir(parents=True)
     (assets / "evil.md").write_text("---\nid: should-not-appear\ntags: []\nrelated: []\n---\n\nx\n",
                                     encoding="utf-8")
     (assets / "pic.png").write_bytes(PNG_1X1)
-    after = client.get("/api/memos", params={"user": "tester"}).json()["count"]
+    after = client.get("/api/memos").json()["count"]
     assert after == before
-
-
-def test_user_isolation(client: TestClient) -> None:
-    name = _upload(client, "tiny.png", PNG_1X1).json()["data"]["name"]
-    other = client.get(f"/api/memos/assets/{name}", params={"user": "example"})
-    assert other.status_code == 404
 
 
 # ------------------------------------------------------ 富文本正文原样往返
@@ -146,7 +139,7 @@ def test_rich_markdown_body_roundtrip_and_h1_idempotent(client: TestClient) -> N
         "| 1 | 2 |\n\n"
         "![](assets/20261030-101010-deadbeef.png)\n"
     )
-    r = client.post("/api/memos", params={"user": "tester"}, json={
+    r = client.post("/api/memos" , json={
         "title": "富文本验收", "content": rich, "tags": ["验收"],
     })
     assert r.status_code == 200, r.text
@@ -155,8 +148,8 @@ def test_rich_markdown_body_roundtrip_and_h1_idempotent(client: TestClient) -> N
 
     # GET→PUT 幂等：原样回传不产生双 H1
     mid = memo["id"]
-    g = client.get(f"/api/memos/{mid}", params={"user": "tester"}).json()
-    r2 = client.put(f"/api/memos/{mid}", params={"user": "tester"}, json={
+    g = client.get(f"/api/memos/{mid}").json()
+    r2 = client.put(f"/api/memos/{mid}" , json={
         "title": "富文本验收", "content": g["content"],
         "tags": g["tags"], "related": g["related"],
     })

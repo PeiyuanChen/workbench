@@ -29,7 +29,7 @@ function mountHost() {
   let api!: ReturnType<typeof useSearch>;
   const Host = defineComponent({
     setup() {
-      api = useSearch(() => "me");
+      api = useSearch();
       return () => h("div");
     },
   });
@@ -47,7 +47,7 @@ afterEach(() => {
 });
 
 describe("防抖与请求契约", () => {
-  it("输入后 250 ms 才请求；参数带 q/scope/user", async () => {
+  it("输入后 250 ms 才请求；参数带 q/scope", async () => {
     mockedGetJson.mockResolvedValueOnce(resp([HIT]));
     const { api, wrapper } = mountHost();
 
@@ -61,7 +61,6 @@ describe("防抖与请求契约", () => {
     expect(mockedGetJson).toHaveBeenCalledWith("search", {
       q: "pagecache",
       scope: "all",
-      user: "me",
     });
     expect(api.items.value).toEqual([HIT]);
     expect(api.loading.value).toBe(false);

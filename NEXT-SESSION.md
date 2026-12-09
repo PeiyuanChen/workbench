@@ -22,7 +22,7 @@
    四象限高度、分区顺序、备忘流程）。
 3. **M2 收尾 commit**：确认 `.claude/settings.local.json`（含 API key）**不入库**
    （已加 .gitignore）；SPEC-M2.md、accept-m2.sh、三层 CLAUDE.md、
-   .claude/rules/ 入库；`data/users/me/` 保持 gitignore。
+   .claude/rules/ 入库；`data/` 保持 gitignore。
 4. **课 4（权限模式）**：回看 M2 实际使用的权限模式。
 5. **课 7（Stop hook）**：把 accept-m2.sh + pytest 接成 Claude Code Stop hook。
 6. **M3 规划（新 SPEC）**：时间线 LLM 生成、TickTick 旧数据 AI 迁入、
@@ -44,7 +44,7 @@ POSIX 有兼容写法但未 CI 验证"。Windows 坑已固化脚本头注：PYTH
 - **Hermes**：规格决策、外部独立复核（不轻信 Claude 自报）、跨会话记忆、课程引导。
 - **Claude Code**：新会话 + `--permission-mode plan` 读 SPEC 出计划 → 审计划（Ctrl+G 可改）
   → 批准后小步实施，每步停下给测试证据。
-- 实现者不给自己当验收者；写测试永不触达 `data/users/me/`。
+- 实现者不给自己当验收者；写测试永不触达 `data/`。
 
 ## 关键文件指针
 
@@ -53,6 +53,6 @@ POSIX 有兼容写法但未 CI 验证"。Windows 坑已固化脚本头注：PYTH
 | `CLAUDE.md`（88行）/ `.claude/rules/data-contract.md`（backend paths）/ `frontend/CLAUDE.md` | 三层项目守则 |
 | `SPEC-M2.md` | M2 规格（含〔修订〕标注，待审） |
 | `scripts/accept-m2.sh` | 沙箱验收（M2 完成定义） |
-| `data/users/example/` | 示例数据（入库）；`me/` 真实数据（gitignore） |
+| `data-samples/` | 样例数据（入库）；`data/` 真实数据（gitignore） |
 | `D:\tasks\ai-coding\01-claude-code\` | 官方课程 + 四篇中英对照 HTML |
 | `D:\tasks\ai-coding\02-practice\workbench-M1M2-实践复盘.md` | M0-M2 完整复盘与教训 |

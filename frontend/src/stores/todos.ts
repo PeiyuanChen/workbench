@@ -25,11 +25,11 @@ export const useTodosStore = defineStore("todos", () => {
   const loading = ref(false);
   const error = ref("");
 
-  async function load(user: string) {
+  async function load() {
     loading.value = true;
     error.value = "";
     try {
-      const resp = await getJson<TodosResp>("todos", { user });
+      const resp = await getJson<TodosResp>("todos");
       items.value = resp.items;
     } catch (e) {
       error.value = String(e);
@@ -40,51 +40,51 @@ export const useTodosStore = defineStore("todos", () => {
   }
 
   /** 归档区数据源（决策 A：scope=archived，含放弃项） */
-  async function loadArchived(user: string) {
-    const resp = await getJson<TodosResp>("todos", { user, scope: "archived" });
+  async function loadArchived() {
+    const resp = await getJson<TodosResp>("todos", { scope: "archived" });
     archived.value = resp.items;
     archivedLoaded.value = true;
   }
 
   /** 编辑面板数据源：GET /api/todos/{uid}（树节点，含 children） */
-  async function fetchOne(uid: string, user: string): Promise<Todo> {
-    return getJson<Todo>(`todos/${enc(uid)}`, { user });
+  async function fetchOne(uid: string): Promise<Todo> {
+    return getJson<Todo>(`todos/${enc(uid)}`);
   }
 
   // 所有写 action：await 服务端响应后全量重拉（与 events.ts 范式一致）。
   // 不做乐观更新（M2 正确性优先）。
   // 归档区仅在已展开时同步重拉（archivedLoaded 守卫）。
 
-  async function create(payload: TodoCreate, user: string): Promise<Todo> {
-    const node = await postJson<Todo>("todos", payload, { user });
-    await load(user);
-    if (archivedLoaded.value) await loadArchived(user);
+  async function create(payload: TodoCreate): Promise<Todo> {
+    const node = await postJson<Todo>("todos", payload);
+    await load();
+    if (archivedLoaded.value) await loadArchived();
     return node;
   }
 
-  async function patch(uid: string, payload: TodoPatch, user: string): Promise<Todo> {
-    const node = await patchJson<Todo>(`todos/${enc(uid)}`, payload, { user });
-    await load(user);
-    if (archivedLoaded.value) await loadArchived(user);
+  async function patch(uid: string, payload: TodoPatch): Promise<Todo> {
+    const node = await patchJson<Todo>(`todos/${enc(uid)}`, payload);
+    await load();
+    if (archivedLoaded.value) await loadArchived();
     return node;
   }
 
-  async function act(uid: string, action: StatusAction, user: string): Promise<Todo> {
-    const node = await postJson<Todo>(`todos/${enc(uid)}/${action}`, {}, { user });
-    await load(user);
-    if (archivedLoaded.value) await loadArchived(user);
+  async function act(uid: string, action: StatusAction): Promise<Todo> {
+    const node = await postJson<Todo>(`todos/${enc(uid)}/${action}`, {});
+    await load();
+    if (archivedLoaded.value) await loadArchived();
     return node;
   }
 
-  const complete = (uid: string, user: string) => act(uid, "complete", user);
-  const reopen = (uid: string, user: string) => act(uid, "reopen", user);
-  const abandon = (uid: string, user: string) => act(uid, "abandon", user);
+  const complete = (uid: string) => act(uid, "complete");
+  const reopen = (uid: string) => act(uid, "reopen");
+  const abandon = (uid: string) => act(uid, "abandon");
 
   /** 物理删除（决策 C：服务端级联删子任务）→ 返回被删 uid 数组 */
-  async function remove(uid: string, user: string): Promise<string[]> {
-    const data = await delJson<DeleteResp>(`todos/${enc(uid)}`, { user });
-    await load(user);
-    if (archivedLoaded.value) await loadArchived(user);
+  async function remove(uid: string): Promise<string[]> {
+    const data = await delJson<DeleteResp>(`todos/${enc(uid)}`);
+    await load();
+    if (archivedLoaded.value) await loadArchived();
     return data.deleted;
   }
 

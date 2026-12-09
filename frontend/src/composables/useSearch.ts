@@ -9,7 +9,7 @@ import type { SearchHit, SearchResp, SearchScope } from "../types";
 
 export const SEARCH_DEBOUNCE_MS = 250;
 
-export function useSearch(getUser: () => string) {
+export function useSearch() {
   const q = ref("");
   const scope = ref<SearchScope>("all");
   const items = ref<SearchHit[]>([]);
@@ -39,7 +39,6 @@ export function useSearch(getUser: () => string) {
       const resp = await getJson<SearchResp>("search", {
         q: needle,
         scope: scope.value,
-        user: getUser(),
       });
       if (token !== seq) return; // 已有更新的输入：丢弃旧结果
       items.value = resp.items;

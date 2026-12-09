@@ -8,8 +8,6 @@ import MarkdownIt, { type RendererRule } from "markdown-it";
 import { parseImageSizeAlt } from "./imgSize";
 
 export interface MarkdownRenderOptions {
-  /** 数据目录参数（me/example…），拼到图片请求 query 上 */
-  user?: string;
   /** 相对 assets/ 图片的 HTTP 前缀；null = 不改写。必须显式传入模块值（见 lib/modules） */
   imageBase: string | null;
 }
@@ -31,7 +29,6 @@ const PROTO_RE = /^[a-z][a-z0-9+.-]*:/i;
 export function rewriteAssetSrc(
   src: string,
   imageBase: string | null,
-  user = "",
 ): string | null {
   if (imageBase === null) return null;
   let s = src.trim();
@@ -57,18 +54,17 @@ export function rewriteAssetSrc(
       }
     })
     .join("/");
-  const qs = user ? `?user=${encodeURIComponent(user)}` : "";
-  return `${imageBase}/${encoded}${qs}`;
+  return `${imageBase}/${encoded}`;
 }
 
 // 实例类型：markdown-it 的类型声明只导出构造器值，实例接口用 ReturnType 取
 type MarkdownItInstance = ReturnType<typeof MarkdownIt>;
 
-// 按 (imageBase, user) 缓存实例：渲染规则闭包只依赖这两个参数，渲染本身无状态
+// 按 imageBase 缓存实例：渲染规则闭包只依赖该参数，渲染本身无状态
 const instances = new Map<string, MarkdownItInstance>();
 
-function getInstance(imageBase: string | null, user: string): MarkdownItInstance {
-  const key = `${imageBase ?? "\u0000null"}\u0000${user}`;
+function getInstance(imageBase: string | null): MarkdownItInstance {
+  const key = imageBase ?? "\u0000null";
   const hit = instances.get(key);
   if (hit) return hit;
 
@@ -84,7 +80,7 @@ function getInstance(imageBase: string | null, user: string): MarkdownItInstance
     const token = tokens[idx];
     const src = token.attrGet("src");
     if (typeof src === "string") {
-      const rewritten = rewriteAssetSrc(src, imageBase, user);
+      const rewritten = rewriteAssetSrc(src, imageBase);
       if (rewritten) token.attrSet("src", rewritten);
     }
     // alt 尺寸约定（![w=300](...) / ![w=50%](...)）：原始 alt 在 token.content；
@@ -117,5 +113,5 @@ function getInstance(imageBase: string | null, user: string): MarkdownItInstance
 
 /** 渲染 Markdown 为 HTML 字符串（imageBase 必须由调用方按模块显式传入） */
 export function renderMarkdown(source: string, opts: MarkdownRenderOptions): string {
-  return getInstance(opts.imageBase, opts.user ?? "").render(source ?? "");
+  return getInstance(opts.imageBase).render(source ?? "");
 }

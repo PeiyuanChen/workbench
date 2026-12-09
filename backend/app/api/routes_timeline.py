@@ -14,10 +14,10 @@ router = APIRouter(prefix="/api/timeline", tags=["timeline"])
 
 
 @router.get("/{year}/{month}")
-def get_timeline(year: int, month: int, user: str | None = None) -> dict:
+def get_timeline(year: int, month: int) -> dict:
     if not 1 <= month <= 12 or not 1970 <= year <= 2100:
         raise HTTPException(status_code=422, detail="非法年月")
-    got = md_store.read_timeline(data_root(user), year, month)
+    got = md_store.read_timeline(data_root(), year, month)
     if got is None:
         return {
             "exists": False,

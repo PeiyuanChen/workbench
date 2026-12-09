@@ -24,38 +24,38 @@ def _today_sh() -> str:
 
 
 def _post(client: TestClient, payload: dict):
-    return client.post("/api/memos", params={"user": "tester"}, json=payload)
+    return client.post("/api/memos", json=payload)
 
 
 def _put(client: TestClient, memo_id: str, payload: dict):
-    return client.put(f"/api/memos/{quote(memo_id, safe='')}", params={"user": "tester"}, json=payload)
+    return client.put(f"/api/memos/{quote(memo_id, safe='')}", json=payload)
 
 
 def _get_one(client: TestClient, memo_id: str):
-    return client.get(f"/api/memos/{quote(memo_id, safe='')}", params={"user": "tester"})
+    return client.get(f"/api/memos/{quote(memo_id, safe='')}")
 
 
 def _delete(client: TestClient, memo_id: str):
-    return client.delete(f"/api/memos/{quote(memo_id, safe='')}", params={"user": "tester"})
+    return client.delete(f"/api/memos/{quote(memo_id, safe='')}")
 
 
 def _list(client: TestClient) -> dict:
-    return client.get("/api/memos", params={"user": "tester"}).json()
+    return client.get("/api/memos").json()
 
 
-def _memos_dir(tester_dir: Path) -> Path:
-    return tester_dir / "memos"
+def _memos_dir(me_dir: Path) -> Path:
+    return me_dir / "memos"
 
 
-def _backups(tester_dir: Path) -> list[Path]:
-    d = _memos_dir(tester_dir) / ".backup"
+def _backups(me_dir: Path) -> list[Path]:
+    d = _memos_dir(me_dir) / ".backup"
     return sorted(d.glob("*.md")) if d.exists() else []
 
 
 # ---------------------------------------------------------------- POST
 
 
-def test_post_memo_minimal(client: TestClient, tester_dir: Path) -> None:
+def test_post_memo_minimal(client: TestClient, me_dir: Path) -> None:
     r = _post(client, {"title": "测试备忘", "content": "第一段正文", "tags": ["验收"]})
     assert r.status_code == 200 and r.json()["ok"] is True
     m = r.json()["data"]
@@ -68,10 +68,10 @@ def test_post_memo_minimal(client: TestClient, tester_dir: Path) -> None:
     assert m["created"] == _today_sh()
     # 标题三源一致：正文以 H1 开头
     assert m["content"].startswith("# 测试备忘") and "第一段正文" in m["content"]
-    assert (_memos_dir(tester_dir) / m["filename"]).exists()
+    assert (_memos_dir(me_dir) / m["filename"]).exists()
     assert _list(client)["count"] == 2  # 样例 1 篇 + 新建 1 篇
     # 落盘 frontmatter 中文字面不转义
-    raw = (_memos_dir(tester_dir) / m["filename"]).read_text(encoding="utf-8")
+    raw = (_memos_dir(me_dir) / m["filename"]).read_text(encoding="utf-8")
     assert "验收" in raw and "\\u" not in raw
 
 
@@ -125,7 +125,7 @@ def test_put_full_update_resets_missing_fields(client: TestClient) -> None:
     assert d["tags"] == [] and d["related"] == [], "PUT 全文更新：未传字段重置"
 
 
-def test_put_rename_sample_keeps_id_and_date_prefix(client: TestClient, tester_dir: Path) -> None:
+def test_put_rename_sample_keeps_id_and_date_prefix(client: TestClient, me_dir: Path) -> None:
     """决策 D：改标题 → 重命名保留原创建日期前缀；id/created 不变；旧文件进备份。"""
     r = _put(client, SAMPLE_MEMO, {
         "title": "工作台设计决策V2", "content": "更新正文", "tags": ["数据主权"], "related": [],
@@ -135,8 +135,8 @@ def test_put_rename_sample_keeps_id_and_date_prefix(client: TestClient, tester_d
     assert d["id"] == SAMPLE_MEMO, "旧 id 不变"
     assert d["filename"] == "2026-09-03-工作台设计决策V2.md", "保留原创建日期前缀"
     assert d["created"] == "2026-09-03" and d["date"] == "2026-09-03"
-    assert not (_memos_dir(tester_dir) / SAMPLE_FILE).exists(), "旧文件重命名后不得残留"
-    assert len(_backups(tester_dir)) == 1, "旧文件应进 memos/.backup"
+    assert not (_memos_dir(me_dir) / SAMPLE_FILE).exists(), "旧文件重命名后不得残留"
+    assert len(_backups(me_dir)) == 1, "旧文件应进 memos/.backup"
     assert d["content"].count("# 工作台设计决策V2") == 1, "无双 H1"
     assert "更新正文" in d["content"]
     # 旧 id 仍可读（id 不随文件名变化）
@@ -160,15 +160,15 @@ def test_put_404(client: TestClient) -> None:
 # ---------------------------------------------------------------- DELETE
 
 
-def test_delete_memo(client: TestClient, tester_dir: Path) -> None:
+def test_delete_memo(client: TestClient, me_dir: Path) -> None:
     m = _post(client, {"title": "待删", "content": "正文"}).json()["data"]
     r = _delete(client, m["id"])
     assert r.status_code == 200 and r.json()["ok"] is True
     assert r.json()["data"]["id"] == m["id"]
     assert _get_one(client, m["id"]).status_code == 404
     assert not any(x["id"] == m["id"] for x in _list(client)["items"])
-    assert not (_memos_dir(tester_dir) / m["filename"]).exists()
-    assert any("待删" in b.read_text(encoding="utf-8") for b in _backups(tester_dir)), "删除前有备份"
+    assert not (_memos_dir(me_dir) / m["filename"]).exists()
+    assert any("待删" in b.read_text(encoding="utf-8") for b in _backups(me_dir)), "删除前有备份"
     assert _delete(client, m["id"]).status_code == 404
 
 
@@ -180,10 +180,10 @@ def test_delete_404(client: TestClient) -> None:
 # ---------------------------------------------------------------- 备份滚动
 
 
-def test_memo_backup_daily_one_per_doc(client: TestClient, tester_dir: Path) -> None:
+def test_memo_backup_daily_one_per_doc(client: TestClient, me_dir: Path) -> None:
     m = _post(client, {"title": "滚动", "content": "v0"}).json()["data"]
     for i in range(12):
         assert _put(client, m["id"], {"title": "滚动", "content": f"v{i}"}).status_code == 200
-    backups = _backups(tester_dir)
+    backups = _backups(me_dir)
     assert len(backups) == 1, "同一篇备忘每个自然日只保留最近 1 份"
     assert "v10" in backups[0].read_text(encoding="utf-8")

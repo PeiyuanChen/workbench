@@ -2,7 +2,7 @@
 
 接缝：独立 CLI 脚本 scripts/migrate-notes-to-memos.py（仅依赖 stdlib +
 python-frontmatter），用 importlib 按文件路径加载，全程在 tmp_path 数据根运行，
-不碰真实 data/users/me/。覆盖：成功路径、预检失败、校验失败自动回滚、
+不碰真实 data/。覆盖：成功路径、预检失败、校验失败自动回滚、
 冷备份不重写、外部 note- 引用审计、CLI 入口与证据输出。
 """
 
