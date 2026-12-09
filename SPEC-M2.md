@@ -154,6 +154,9 @@ bash scripts/accept-m2.sh
 bash scripts/accept-memos-rich.sh
 ```
 
+> 〔修订 2026-12-09〕验收口径：脚本在临时沙箱数据根 `data/` 播种 `data-samples`，
+> 真实 `data/` 全程只读；不再有 `me/` 恢复计数或「数据目录选择」步骤。以下为历史验收原文。
+
 `accept-m2.sh` 覆盖原骨架全部 7 步 + 自动清理（trap 兜底，验收临时数据不残留在 me/）：
 1. 新建带 due 的重要待办（断言 important/due/quadrant/status/created）；
 2. 端到端：active 可见 → complete 消失 → **scope=archived** 归档区可见 → complete 幂等（时间戳不变）
