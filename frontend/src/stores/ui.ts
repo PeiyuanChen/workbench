@@ -7,6 +7,9 @@ export type ThemePref = "system" | "light" | "dark";
 /** localStorage 键；须与 index.html 防闪白内联脚本保持一致 */
 const THEME_STORAGE_KEY = "workbench.theme";
 
+/** 侧栏折叠偏好：默认展开；侧栏首帧宽度由类名直接决定，无需 index.html 预处理 */
+const SIDEBAR_STORAGE_KEY = "workbench.sidebarCollapsed";
+
 function readThemePref(): ThemePref {
   try {
     const v = localStorage.getItem(THEME_STORAGE_KEY);
@@ -15,6 +18,14 @@ function readThemePref(): ThemePref {
     /* localStorage 不可用（隐私模式等）时退回跟随系统 */
   }
   return "system";
+}
+
+function readSidebarCollapsed(): boolean {
+  try {
+    return localStorage.getItem(SIDEBAR_STORAGE_KEY) === "1";
+  } catch {
+    return false;
+  }
 }
 
 // 全局轻量状态：外观主题（单机单用户，不再有数据目录选择）
@@ -54,5 +65,20 @@ export const useUiStore = defineStore("ui", () => {
     theme.value = t;
   }
 
-  return { theme, resolvedTheme, setTheme };
+  // ---- 侧栏折叠：展开 208px / 收起 56px 图标窄栏（偏好跨会话记忆） ----
+  const sidebarCollapsed = ref(readSidebarCollapsed());
+
+  watch(sidebarCollapsed, (v) => {
+    try {
+      localStorage.setItem(SIDEBAR_STORAGE_KEY, v ? "1" : "0");
+    } catch {
+      /* 存不进则本次会话内仍生效，只是不跨会话记忆 */
+    }
+  });
+
+  function toggleSidebar() {
+    sidebarCollapsed.value = !sidebarCollapsed.value;
+  }
+
+  return { theme, resolvedTheme, setTheme, sidebarCollapsed, toggleSidebar };
 });

@@ -2,7 +2,16 @@
 // 导航线性图标（16px，currentColor 描边）：替代 emoji，保证跨平台渲染一致。
 // 只用在左侧导航；风格统一为 1.4 描边、圆头、无填充。
 defineProps<{
-  name: "quadrant" | "todos" | "calendar" | "timeline" | "memos" | "notes" | "search";
+  name:
+    | "quadrant"
+    | "todos"
+    | "calendar"
+    | "timeline"
+    | "memos"
+    | "notes"
+    | "search"
+    | "chevron-left"
+    | "chevron-right";
 }>();
 </script>
 
@@ -59,6 +68,13 @@ defineProps<{
     <template v-else-if="name === 'notes'">
       <path d="M3 2.2h8.6a1 1 0 011 1v10.6l-2.4-1.4-2.2 1.4-2.2-1.4L3.4 13.8V3.2a1 1 0 011-1z" />
       <path d="M8 2.6v10.8M5.2 5.6h1.6M5.2 8.2h1.6" />
+    </template>
+    <!-- 侧栏收起/展开：指向收拢方向 -->
+    <template v-else-if="name === 'chevron-left'">
+      <path d="M10 3.2L5.2 8 10 12.8" />
+    </template>
+    <template v-else-if="name === 'chevron-right'">
+      <path d="M6 3.2L10.8 8 6 12.8" />
     </template>
     <!-- 检索：放大镜 -->
     <template v-else>

@@ -59,6 +59,7 @@
 ## 界面基准（见 prototype/index.html）
 
 - 左侧导航：检索（Ctrl+K 弹层，非视图）/ 四象限 / 待办 / 日历 / 时间线 / 备忘 / 笔记（#5 起六视图；📓笔记紧邻 📝备忘，不走 QuickAdd）。
+- 侧栏可收起为 56px 图标窄栏（品牌行右侧箭头，键 `workbench.sidebarCollapsed`，状态在 `stores/ui.ts`）：收起时隐藏主题三态控件、图标保留 `title` 与可访问名称，宽度 180ms 过渡。
 - 备忘与笔记共用 `components/MarkdownEditor.vue`（三模式：纯编辑/分屏/纯预览，模式仅组件本地态）；资产 URL 改写基址按模块参数化（`/api/memos/assets`、`/api/notes/assets`）。
 - Markdown 渲染内核统一在 `lib/markdown.ts`（预览与 HTML 导出共用，改渲染规则只改这一处）；笔记/备忘详情可「导出 HTML」为单文件、图片 base64 内嵌（`lib/exportHtml.ts`）。导出页样式是 `app.css` 中 `.md-body` 的副本（导出页独立打开无法继承全局样式），改 `.md-body` 视觉时须同步 `exportHtml.ts` 顶部 `EXPORT_CSS`。
 - 四象限 2×2：红=重要紧急、蓝=重要不紧急、橙=紧急不重要、灰=都不；卡片显示标签、截止/时间块、未排期标记、子任务进度。
