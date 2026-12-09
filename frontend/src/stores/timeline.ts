@@ -10,11 +10,11 @@ export const useTimelineStore = defineStore("timeline", () => {
   const loading = ref(false);
   const error = ref("");
 
-  async function load(user: string) {
+  async function load() {
     loading.value = true;
     error.value = "";
     try {
-      data.value = await getJson<TimelineResp>(`timeline/${year.value}/${month.value}`, { user });
+      data.value = await getJson<TimelineResp>(`timeline/${year.value}/${month.value}`);
     } catch (e) {
       error.value = String(e);
       data.value = { exists: false };

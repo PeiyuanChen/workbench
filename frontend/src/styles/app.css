@@ -210,25 +210,6 @@ body {
   font-family: var(--font-mono); font-size: 10px; color: var(--faint);
 }
 
-/* 侧栏底部偏好区：外观主题 + 数据目录 */
-.sidebar-foot {
-  margin-top: auto;
-  padding: 12px 8px 4px;
-  border-top: 1px solid var(--line);
-  font-size: 11px;
-  color: var(--muted);
-}
-.sidebar-foot select {
-  margin-top: 6px;
-  width: 100%;
-  font-size: 12px;
-  font-family: var(--font-mono);
-  padding: 4px 6px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-control);
-  background: var(--surface);
-  color: var(--ink);
-}
 /* 主题切换：与 view-switch 同语法的三段控件（发丝线盒、控件 3px 圆角、
    选中态 accent-soft 底衬），文字动作、无图标 */
 .theme-switch {
@@ -306,7 +287,6 @@ body {
 .qa-add:hover:not(:disabled) { background: var(--accent-press); }
 .qa-add:disabled { opacity: 0.4; cursor: default; }
 .qa-error { color: var(--cinnabar); font-size: 12px; margin-top: 6px; }
-.qa-example-hint { color: var(--ochre); font-size: 11px; margin-top: 4px; }
 
 /* ============================================================
    通用基元：标签 / 时间元信息 / 空状态 / 按钮

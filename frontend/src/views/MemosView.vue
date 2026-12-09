@@ -2,17 +2,15 @@
 // 备忘视图：列表 ↔ 详情编辑（同视图切换，沿用 M1 范式）。
 // 编辑期编排（草稿/脏基线/自动保存/离开/删除/导出/上传）全部内收到
 // useDocSession（DocSession）；本视图只留列表渲染、viewMode 的 localStorage
-// 记忆与用户切换加载。
+// 记忆与列表加载。
 import { onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useMemosStore } from "../stores/memos";
-import { useUiStore } from "../stores/ui";
 import { useDocSession } from "../composables/useDocSession";
 import { MEMOS } from "../lib/modules";
 import MarkdownEditor from "../components/MarkdownEditor.vue";
 
 const memos = useMemosStore();
-const ui = useUiStore();
 const route = useRoute();
 const router = useRouter();
 // 一行接上文档编辑会话；模板绑 s.*（reactive 返回面，ref 自动解包）
@@ -53,11 +51,7 @@ watch(viewMode, (mode) => {
 });
 
 onMounted(() => {
-  if (!memos.items.length && !memos.loading) memos.load(ui.user);
-});
-watch(() => ui.user, () => {
-  memos.close();
-  memos.load(ui.user);
+  if (!memos.items.length && !memos.loading) memos.load();
 });
 </script>
 
@@ -98,7 +92,6 @@ watch(() => ui.user, () => {
     <input v-model="s.draft.title" class="note-title-input" type="text" maxlength="200" placeholder="标题" />
     <div class="meta" style="margin-top: 8px; font-size: 11px; color: var(--muted)">
       {{ memos.current.date }} <span class="mono-path">{{ memos.current.filename }}</span>
-      <span v-if="ui.user === 'example'" class="tag t-amber" style="margin-left: 6px">示例数据</span>
     </div>
     <div class="note-tags-row">
       <label>标签（逗号分隔）</label>
@@ -108,7 +101,6 @@ watch(() => ui.user, () => {
     <MarkdownEditor
       v-model="s.draft.content"
       :preview-source="s.previewSource"
-      :user="ui.user"
       :image-base="MEMOS.imageBase"
       default-mode="split"
       :upload-image="s.uploadImage"

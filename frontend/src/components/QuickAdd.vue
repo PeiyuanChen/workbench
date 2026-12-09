@@ -7,13 +7,11 @@
 import { ref } from "vue";
 import { useMemosStore } from "../stores/memos";
 import { useTodosStore } from "../stores/todos";
-import { useUiStore } from "../stores/ui";
 
 const props = defineProps<{ mode: "todo" | "memo" }>();
 
 const todos = useTodosStore();
 const memos = useMemosStore();
-const ui = useUiStore();
 
 const text = ref("");
 const important = ref(false);
@@ -30,14 +28,13 @@ async function submit() {
     if (props.mode === "todo") {
       await todos.create(
         { summary: value, important: important.value, urgent: urgent.value },
-        ui.user,
       );
       text.value = "";
       important.value = false;
       urgent.value = false;
     } else {
       // create 内部 await load 重拉列表，停留在列表页（不跳详情）
-      await memos.create({ title: value }, ui.user);
+      await memos.create({ title: value });
       text.value = "";
     }
   } catch (e) {
@@ -89,6 +86,5 @@ async function submit() {
       </button>
     </div>
     <div v-if="inlineError" class="qa-error">{{ inlineError }}</div>
-    <div v-if="ui.user === 'example'" class="qa-example-hint">正在写入示例数据（data/users/example/）</div>
   </div>
 </template>

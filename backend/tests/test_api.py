@@ -1,14 +1,17 @@
 """API 集成测试：TestClient + 临时数据目录（不碰真实 data/）。
 
-client fixture 在 conftest.py（拷 data-samples 到 {tmp}/users/tester）。
+client fixture 在 conftest.py（拷 data-samples 到 {tmp}/data）。
 """
 
+from pathlib import Path
+
+import pytest
 from fastapi.testclient import TestClient
 
 
 def _get(client: TestClient, path: str, **params):
-    """统一带上 user 参数；其余查询参数走 params（勿拼进 URL，避免被覆盖）。"""
-    return client.get(path, params={"user": "tester", **params})
+    """查询参数走 params（勿拼进 URL，避免被覆盖）。"""
+    return client.get(path, params=params)
 
 
 def test_health(client: TestClient) -> None:
@@ -72,8 +75,8 @@ def test_events_september(client: TestClient) -> None:
 
 
 def test_events_bad_month(client: TestClient) -> None:
-    assert client.get("/api/events", params={"month": "2026-13", "user": "tester"}).status_code == 422
-    assert client.get("/api/events", params={"user": "tester"}).status_code == 422
+    assert client.get("/api/events", params={"month": "2026-13"}).status_code == 422
+    assert client.get("/api/events").status_code == 422
 
 
 def test_memos(client: TestClient) -> None:
@@ -102,15 +105,26 @@ def test_timeline(client: TestClient) -> None:
     assert got["exists"] is True and "川剧智能问答" in got["body"]
     missing = _get(client, "/api/timeline/2026/4").json()
     assert missing["exists"] is False and "message" in missing
-    assert client.get("/api/timeline/2026/13", params={"user": "tester"}).status_code == 422
+    assert client.get("/api/timeline/2026/13").status_code == 422
 
 
-def test_empty_user_dir_returns_empty_not_500(client: TestClient) -> None:
-    """me/幽灵用户目录为空：各端点返回空数据而非报错（数据主权容错）。"""
-    assert client.get("/api/todos", params={"user": "ghost"}).json() == {"count": 0, "items": []}
-    assert client.get("/api/events", params={"month": "2026-09", "user": "ghost"}).json()["items"] == []
-    assert client.get("/api/memos", params={"user": "ghost"}).json()["count"] == 0
-    assert client.get("/api/notes", params={"user": "ghost"}).json() == {
+def test_legacy_user_query_is_ignored(client: TestClient) -> None:
+    """旧客户端仍带 ?user=：静默忽略，始终读写固定数据根。"""
+    plain = _get(client, "/api/todos").json()
+    legacy = client.get("/api/todos", params={"user": "example"}).json()
+    assert legacy["count"] == plain["count"] == 11
+    assert {t["uid"] for t in legacy["items"]} == {t["uid"] for t in plain["items"]}
+
+
+def test_empty_data_root_returns_empty_not_500(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """数据根为空：各端点返回空数据而非报错（数据主权容错）。"""
+    monkeypatch.setenv("WORKBENCH_DATA", str(tmp_path / "empty"))
+    assert client.get("/api/todos").json() == {"count": 0, "items": []}
+    assert client.get("/api/events", params={"month": "2026-09"}).json()["items"] == []
+    assert client.get("/api/memos").json()["count"] == 0
+    assert client.get("/api/notes").json() == {
         "count": 0, "folders": [], "items": []
     }
-    assert client.get("/api/timeline/2026/3", params={"user": "ghost"}).json()["exists"] is False
+    assert client.get("/api/timeline/2026/3").json()["exists"] is False

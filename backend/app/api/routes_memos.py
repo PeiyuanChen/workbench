@@ -23,29 +23,29 @@ router = APIRouter(prefix="/api/memos", tags=["memos"])
 
 
 @router.get("")
-def list_memos(user: str | None = None) -> dict:
-    items = md_store.list_markdown(data_root(user), MEMOS)
+def list_memos() -> dict:
+    items = md_store.list_markdown(data_root(), MEMOS)
     return {"count": len(items), "items": items}
 
 
 @router.get("/{memo_id}")
-def get_memo(memo_id: str, user: str | None = None) -> dict:
-    memo = md_store.get_markdown(data_root(user), MEMOS, memo_id)
+def get_memo(memo_id: str) -> dict:
+    memo = md_store.get_markdown(data_root(), MEMOS, memo_id)
     if memo is None:
         raise HTTPException(status_code=404, detail=f"备忘不存在: {memo_id}")
     return memo
 
 
 @router.post("")
-def create_memo(payload: MemoCreate, user: str | None = None) -> dict:
-    return {"ok": True, "data": memo_write.create_memo(data_root(user), payload.model_dump())}
+def create_memo(payload: MemoCreate) -> dict:
+    return {"ok": True, "data": memo_write.create_memo(data_root(), payload.model_dump())}
 
 
 @router.put("/{memo_id}")
-def update_memo(memo_id: str, payload: MemoUpdate, user: str | None = None) -> dict:
-    return {"ok": True, "data": memo_write.update_memo(data_root(user), memo_id, payload.model_dump())}
+def update_memo(memo_id: str, payload: MemoUpdate) -> dict:
+    return {"ok": True, "data": memo_write.update_memo(data_root(), memo_id, payload.model_dump())}
 
 
 @router.delete("/{memo_id}")
-def delete_memo(memo_id: str, user: str | None = None) -> dict:
-    return {"ok": True, "data": memo_write.delete_memo(data_root(user), memo_id)}
+def delete_memo(memo_id: str) -> dict:
+    return {"ok": True, "data": memo_write.delete_memo(data_root(), memo_id)}

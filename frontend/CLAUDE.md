@@ -68,7 +68,7 @@
 - "＋快速记录"框**仅出现在四象限、待办、备忘**三视图（待办/四象限记事，备忘记笔记）；时间线、日历无此框；
   备忘详情（编辑/预览）里隐藏，只在备忘列表出现。
 - 双主题：浅色「档案纸」/ 深色「磁青」（靛蓝染纸 + 矿物颜料提亮，结构同构）。`<html data-theme>`
-  只翻转 `app.css` 的 `:root` token；三态切换（系统/浅色/深色）在侧栏 `.sidebar-foot`，状态在
+  只翻转 `app.css` 的 `:root` token；三态切换（系统/浅色/深色）在侧栏品牌区 `.brand .theme-switch`，状态在
   `stores/ui.ts`（键 `workbench.theme`，`index.html` 内联脚本防首帧闪变，`color-scheme` 带原生控件）。
   新颜色一律进 token（含 `--on-accent`/`--mask`/`--shadow`/`--selection` 等实心面与覆盖层），
   组件内禁止写死色值；`exportHtml.ts` 的 `EXPORT_CSS` 是双主题副本（跟随读者系统、打印强制浅色），

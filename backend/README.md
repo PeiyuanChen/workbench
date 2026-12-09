@@ -1,7 +1,8 @@
 # backend —— FastAPI 后端
 
 本地优先工作台的后端：**不持有私有数据模型、不使用任何数据库**，只读写
-`data/users/{user}/` 下的 `.ics` / `.md` 开放文件。
+数据根目录（默认 `data/`，可用 `WORKBENCH_DATA` 指定）下的 `.ics` / `.md`
+开放文件（单机单用户，数据文件直接位于数据根）。
 
 ## 分层（单向依赖）
 
@@ -32,8 +33,7 @@ uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 
 | 变量 | 作用 | 默认 |
 | --- | --- | --- |
-| `WORKBENCH_USER` | 默认用户目录（未传 `?user=` 时用） | `me` |
-| `WORKBENCH_DATA` | 数据总根（仍按 `users/{user}/` 组织） | 仓库内 `data/` |
+| `WORKBENCH_DATA` | 数据根本身（建议绝对路径，如 `E:/jack`），业务文件直接放其下 | 仓库内 `data/` |
 
 ## 测试
 
@@ -47,9 +47,9 @@ API、原子写与备份、状态机、备忘/笔记集合内核隔离、旧路�
 
 ## HTTP API 参考
 
-所有端点都带可选 `user` 查询参数，缺省取 `WORKBENCH_USER`（默认 `me`），
-示例数据用 `?user=example`。写操作响应信封为 `{"ok": true, "data": ...}`，
-错误为 4xx/5xx + `{"detail": "中文原因"}`。
+单机单用户：所有端点固定读写数据根（默认 `data/`，`WORKBENCH_DATA` 可覆盖），
+不接受 `user` 查询参数（旧客户端携带时被静默忽略）。写操作响应信封为
+`{"ok": true, "data": ...}`，错误为 4xx/5xx + `{"detail": "中文原因"}`。
 
 ### 健康检查
 
@@ -80,7 +80,6 @@ API、原子写与备份、状态机、备忘/笔记集合内核隔离、旧路�
 | `unscheduled` | `1` | 只看未排期 |
 | `status` | `NEEDS-ACTION` / `COMPLETED` / ... | 按 VTODO 状态过滤 |
 | `scope` | `active`（默认）/ `archived` / `all` | active 顶层隐藏完成/放弃项 |
-| `user` | 目录名 | 数据目录用户 |
 
 ### 日历事件 `/api/events`
 
@@ -151,7 +150,6 @@ B1 按需全量扫描（ADR-0003）：每次请求现读 `calendar.ics` + `memos
 | `q` | 非空字符串 | 关键词；空白 → 422 |
 | `scope` | `all`（默认）/ `todos` / `memos` / `notes` | 检索范围；非法值 → 422 |
 | `limit` | 1–200，默认 50 | 最多返回条数 |
-| `user` | 目录名 | 数据目录用户 |
 
 命中项字段：`type`（`todo`/`memo`/`note`）、`id`、`title`、`snippet`（首个命中点
 ±40 字）、`date`、`folder?`（仅笔记）、`status?`（仅待办）、`matched_fields`

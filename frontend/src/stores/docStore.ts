@@ -23,14 +23,14 @@ export interface DocStore<TItem extends DocItemBase, TCreate extends object, TUp
   current: TItem | null;
   loading: boolean;
   error: string;
-  load(user: string): Promise<DocListResponse<TItem> | undefined>;
-  open(id: string, user: string): Promise<void>;
+  load(): Promise<DocListResponse<TItem> | undefined>;
+  open(id: string): Promise<void>;
   close(): void;
-  create(payload: TCreate, user: string): Promise<TItem>;
-  update(id: string, payload: TUpdate, user: string): Promise<TItem>;
-  remove(id: string, user: string): Promise<void>;
+  create(payload: TCreate): Promise<TItem>;
+  update(id: string, payload: TUpdate): Promise<TItem>;
+  remove(id: string): Promise<void>;
   /** 图片上传：folders 模块带 folder 表单字段（归属当前草稿文件夹） */
-  uploadAsset(file: File, user: string, folder?: string): Promise<AssetUpload>;
+  uploadAsset(file: File, folder?: string): Promise<AssetUpload>;
 }
 
 /**
@@ -49,11 +49,11 @@ export function createDocStore<
     const loading = ref(false);
     const error = ref("");
 
-    async function load(user: string): Promise<TList | undefined> {
+    async function load(): Promise<TList | undefined> {
       loading.value = true;
       error.value = "";
       try {
-        const resp = await getJson<TList>(descriptor.resource, { user });
+        const resp = await getJson<TList>(descriptor.resource);
         items.value = resp.items;
         return resp;
       } catch (e) {
@@ -65,10 +65,9 @@ export function createDocStore<
       }
     }
 
-    async function open(id: string, user: string) {
+    async function open(id: string) {
       current.value = await getJson<TItem>(
         `${descriptor.resource}/${encodeURIComponent(id)}`,
-        { user },
       );
     }
 
@@ -77,18 +76,17 @@ export function createDocStore<
     }
 
     /** POST：建文档（id/文件名服务端生成），写后重拉列表、不跳详情 */
-    async function create(payload: TCreate, user: string): Promise<TItem> {
-      const item = await postJson<TItem>(descriptor.resource, payload, { user });
-      await load(user);
+    async function create(payload: TCreate): Promise<TItem> {
+      const item = await postJson<TItem>(descriptor.resource, payload);
+      await load();
       return item;
     }
 
     /** PUT：全文更新（标题变更时服务端重命名文件，id 不变） */
-    async function update(id: string, payload: TUpdate, user: string): Promise<TItem> {
+    async function update(id: string, payload: TUpdate): Promise<TItem> {
       const item = await putJson<TItem>(
         `${descriptor.resource}/${encodeURIComponent(id)}`,
         payload,
-        { user },
       );
       const i = items.value.findIndex((m) => m.id === id);
       if (i >= 0) items.value[i] = item;
@@ -97,20 +95,18 @@ export function createDocStore<
     }
 
     /** DELETE：物理删除（服务端删除前已备份到 <集合>/.backup/） */
-    async function remove(id: string, user: string) {
-      await delJson<{ id: string }>(`${descriptor.resource}/${encodeURIComponent(id)}`, {
-        user,
-      });
+    async function remove(id: string) {
+      await delJson<{ id: string }>(`${descriptor.resource}/${encodeURIComponent(id)}`);
       items.value = items.value.filter((m) => m.id !== id);
       if (current.value?.id === id) current.value = null;
     }
 
     /** POST <resource>/assets：multipart 上传；笔记带 folder 字段 */
-    async function uploadAsset(file: File, user: string, folder?: string): Promise<AssetUpload> {
+    async function uploadAsset(file: File, folder?: string): Promise<AssetUpload> {
       const form = new FormData();
       form.append("file", file);
       if (descriptor.folders) form.append("folder", folder ?? "");
-      return postForm<AssetUpload>(`${descriptor.resource}/assets`, form, { user });
+      return postForm<AssetUpload>(`${descriptor.resource}/assets`, form);
     }
 
     return { items, current, loading, error, load, open, close, create, update, remove, uploadAsset };

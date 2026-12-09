@@ -23,7 +23,6 @@ import type { DocItemBase, DocModuleDescriptor } from "../lib/modules";
 import { useMemosStore } from "../stores/memos";
 import { useNotesStore } from "../stores/notes";
 import type { DocStore } from "../stores/docStore";
-import { useUiStore } from "../stores/ui";
 import { useAutoSave } from "./useAutoSave";
 
 export interface DocDraft {
@@ -41,8 +40,6 @@ export interface DocSessionOptions<
 > {
   /** 测试注入 fake store；缺省按描述符解析真实 Pinia store */
   store?: DocStore<TItem, TCreate, TUpdate>;
-  /** 用户目录 getter；缺省读 ui store（测试注入以免依赖 Pinia UI） */
-  user?: () => string;
 }
 
 /** 按描述符解析真实 store（备忘/笔记同一套接口） */
@@ -67,7 +64,6 @@ export function useDocSession<
   options: DocSessionOptions<TItem, TCreate, TUpdate> = {},
 ) {
   const store = options.store ?? resolveStore(descriptor);
-  const getUser = options.user ?? (() => useUiStore().user);
 
   // ------------------------------------------------------------ 草稿与预览
   const draft = reactive<DocDraft>({
@@ -134,7 +130,7 @@ export function useDocSession<
     }
     // 发送前捕获快照：等待响应期间的新输入仍算脏，不会被误标为已保存
     const sent = snapshot();
-    await store.update(doc.id, payload, getUser());
+    await store.update(doc.id, payload);
     lastSavedBase.value = sent;
   }
 
@@ -182,7 +178,7 @@ export function useDocSession<
 
   /** 打开详情；失败保持列表（错误由列表自身的加载态呈现） */
   function open(id: string) {
-    void store.open(id, getUser()).catch(() => {
+    void store.open(id).catch(() => {
       /* 详情加载失败保持列表 */
     });
   }
@@ -246,7 +242,7 @@ export function useDocSession<
     deleting.value = true;
     deleteError.value = "";
     try {
-      await store.remove(store.current.id, getUser());
+      await store.remove(store.current.id);
     } catch (e) {
       deleteError.value = errMsg(e);
       confirmDelete.value = false;
@@ -268,7 +264,6 @@ export function useDocSession<
       const res = await exportNoteHtml({
         title: draft.title,
         markdown: previewSource.value,
-        user: getUser(),
         imageBase: descriptor.imageBase,
         fallbackName: descriptor.fallbackName,
       });
@@ -283,7 +278,7 @@ export function useDocSession<
 
   /** 图片上传：folders 模块自动归属当前草稿文件夹（保存时服务端按最终深度归一） */
   function uploadImage(file: File) {
-    return store.uploadAsset(file, getUser(), descriptor.folders ? draft.folder : undefined);
+    return store.uploadAsset(file, descriptor.folders ? draft.folder : undefined);
   }
 
   // reactive 包装让模板可写 `s.saving`（顶层 ref 自动解包），视图只需一行

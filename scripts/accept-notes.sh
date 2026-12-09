@@ -16,8 +16,8 @@
 #   - 后端 pytest 全绿、前端 vue-tsc + vite build（有 npm 时）。
 #
 # 纪律与 scripts/accept-m2.sh、accept-memos-rich.sh 完全一致（勿改回，坑均实测）：
-#   - 沙箱化：mktemp 临时目录 + WORKBENCH_DATA，基底从 data/users/example
-#     复制为 users/notesaccept；全部请求打 ?user=notesaccept，不碰 me/；
+#   - 沙箱化：mktemp 临时目录 + WORKBENCH_DATA，基底从 data-samples 播种到
+#     沙箱 data/（单机单用户，无 user 参数），不碰真实 data/；
 #   - 直启 backend/.venv 的 python -m uvicorn（绕过 uv shim，kill 不留孤儿）；
 #   - 端口 8767 启动前探活，占用即 FATAL；curl 一律 --noproxy '*'；
 #   - trap EXIT 杀 uvicorn + 删整个沙箱（含失败路径），零残留；
@@ -72,7 +72,6 @@ fi
 
 PORT=8767
 BASE="http://127.0.0.1:$PORT/api"
-U=notesaccept
 curlx() { curl -s --noproxy '*' --max-time 10 "$@"; }
 
 # ------------------------------------------------------------ 沙箱/服务生命周期
@@ -82,13 +81,16 @@ if [ "$PY_WIN" = "1" ] && command -v cygpath >/dev/null 2>&1; then
 else
   SANDBOX_ROOT_WIN="$SANDBOX_ROOT"
 fi
-export WORKBENCH_DATA="$SANDBOX_ROOT_WIN"
+export WORKBENCH_DATA="$SANDBOX_ROOT_WIN/data"
 UVICORN_LOG="$SANDBOX_ROOT/uvicorn.log"   # 仅供 bash 重定向/tail（MSYS 工具）
 echo "[SANDBOX] $SANDBOX_ROOT (WORKBENCH_DATA=$WORKBENCH_DATA)"
 
-# 复制 example 用户作为 notesaccept 基底（含 notes 根层 + k8s/ 两篇样例）
-mkdir -p "$SANDBOX_ROOT/users"
-cp -r "$REPO_ROOT/data/users/example" "$SANDBOX_ROOT/users/$U"
+# 从 data-samples 播种沙箱数据根 data/（含 notes 根层 + k8s/ 两篇样例）
+mkdir -p "$SANDBOX_ROOT/data/memos"
+cp "$REPO_ROOT/data-samples/calendar.ics" "$SANDBOX_ROOT/data/calendar.ics"
+cp "$REPO_ROOT/data-samples/memos/"*.md "$SANDBOX_ROOT/data/memos/"
+cp -r "$REPO_ROOT/data-samples/notes" "$SANDBOX_ROOT/data/notes"
+cp -r "$REPO_ROOT/data-samples/timeline" "$SANDBOX_ROOT/data/timeline"
 
 UVICORN_PID=""
 cleanup() {
@@ -144,23 +146,23 @@ print(quote(sys.stdin.read(), safe=''))" | tr -d '\r'
 }
 
 # ============================================================
-# 0) me/ 只读冒烟：真实数据可解析、id 前缀各归其位
-#    T2 时 me/ 不含 notes/；T3 起 notes/ 是「笔记」模块的正式目录（ADR-0001），
+# 0) 真实数据只读冒烟：真实数据可解析、id 前缀各归其位
+#    T2 时数据根不含 notes/；T3 起 notes/ 是「笔记」模块的正式目录（ADR-0001），
 #    两目录并存属正常状态，冒烟不得再断言 notes/ 不存在。
 # ============================================================
-echo "=== me/ 只读冒烟（不经过服务器，只读仓库真实数据，不修改）==="
+echo "=== 真实数据只读冒烟（不经过服务器，只读仓库真实数据，不修改）==="
 "$PY" -c "
 from pathlib import Path
 import frontmatter
-me = Path(r'$REPO_ROOT_WIN/data/users/me')
+data = Path(r'$REPO_ROOT_WIN/data')
 n = 0
-for p in (me / 'memos').glob('*.md'):
+for p in (data / 'memos').glob('*.md'):
     post = frontmatter.load(p)
     assert str(post['id']).split('-')[1] == 'memo', ('真实备忘 id 前缀异常: ' + p.name)
     n += 1
 assert n >= 1, '真实 memos/ 为空'
 m = 0
-notes_dir = me / 'notes'
+notes_dir = data / 'notes'
 if notes_dir.exists():
     for p in notes_dir.rglob('*.md'):
         if '.backup' in p.parts:
@@ -173,7 +175,7 @@ print('[0 OK] memos/ %d 篇备忘 + notes/ %d 篇笔记均可解析且 id 前缀
 # ============================================================
 # 1) 笔记列表基线：扁平 {count, folders, items}，列表不含全文
 # ============================================================
-curlx "$BASE/notes?user=$U" | "$PY" -c "
+curlx "$BASE/notes" | "$PY" -c "
 import sys, json
 d = json.load(sys.stdin)
 assert set(d) == {'count', 'folders', 'items'}, d
@@ -189,21 +191,21 @@ print('[1 OK] 基线列表：2 篇笔记（根层 + k8s/）、folders 含 k8s、
 # 2) 文件夹生命周期：多层中文新建 → 同父重命名 → 各守卫 → 清空后删除
 # ============================================================
 write_json p-folder-create.json "{'path': '验收目录/子目录'}"
-curlx -X POST "$BASE/notes/folders?user=$U" -H 'Content-Type: application/json' \
+curlx -X POST "$BASE/notes/folders" -H 'Content-Type: application/json' \
   --data-binary @"$SANDBOX_ROOT_WIN/p-folder-create.json" | "$PY" -c "
 import sys, json
 d = json.load(sys.stdin)['data']
 assert d == {'path': '验收目录/子目录', 'name': '子目录'}, d
 print('[2a OK] 多层中文文件夹新建（中间层一并创建）')"
 
-curlx "$BASE/notes?user=$U" | "$PY" -c "
+curlx "$BASE/notes" | "$PY" -c "
 import sys, json
 paths = {f['path'] for f in json.load(sys.stdin)['folders']}
 assert {'验收目录', '验收目录/子目录'} <= paths, paths
 print('[2b OK] 列表递归出现父子两个真实文件夹')"
 
 write_json p-folder-rename.json "{'path': '验收目录/子目录', 'new_path': '验收目录/改名目录'}"
-curlx -X PUT "$BASE/notes/folders?user=$U" -H 'Content-Type: application/json' \
+curlx -X PUT "$BASE/notes/folders" -H 'Content-Type: application/json' \
   --data-binary @"$SANDBOX_ROOT_WIN/p-folder-rename.json" | "$PY" -c "
 import sys, json
 d = json.load(sys.stdin)['data']
@@ -212,31 +214,31 @@ print('[2c OK] 同父目录重命名（os.replace 原子改名）')"
 
 # 跨父目录移动文件夹 → 422（移动单篇笔记走 PUT folder，文件夹端点不做跨父）
 write_json p-folder-cross.json "{'path': '验收目录/改名目录', 'new_path': 'k8s/改名目录'}"
-[ "$(curlx -o /dev/null -w '%{http_code}' -X PUT "$BASE/notes/folders?user=$U" \
+[ "$(curlx -o /dev/null -w '%{http_code}' -X PUT "$BASE/notes/folders" \
     -H 'Content-Type: application/json' --data-binary @"$SANDBOX_ROOT_WIN/p-folder-cross.json")" = "422" ]
 echo "[2d OK] 跨父目录重命名 422"
 
 # 保留名守卫：assets / .backup 均 422（ASCII payload 可内联）
-[ "$(curlx -o /dev/null -w '%{http_code}' -X POST "$BASE/notes/folders?user=$U" \
+[ "$(curlx -o /dev/null -w '%{http_code}' -X POST "$BASE/notes/folders" \
     -H 'Content-Type: application/json' -d '{"path":"assets"}')" = "422" ]
-[ "$(curlx -o /dev/null -w '%{http_code}' -X POST "$BASE/notes/folders?user=$U" \
+[ "$(curlx -o /dev/null -w '%{http_code}' -X POST "$BASE/notes/folders" \
     -H 'Content-Type: application/json' -d '{"path":".backup"}')" = "422" ]
 echo "[2e OK] 保留名 assets/.backup 422"
 
-# 非空文件夹拒绝删除（k8s 内有 example 样例笔记）→ 422；不存在 → 404
+# 非空文件夹拒绝删除（k8s 内有 data-samples 样例笔记）→ 422；不存在 → 404
 K8S_ENC=$(urlenc 'k8s')
 [ "$(curlx -o /dev/null -w '%{http_code}' -X DELETE \
-    "$BASE/notes/folders?user=$U&path=$K8S_ENC")" = "422" ]
+    "$BASE/notes/folders?path=$K8S_ENC")" = "422" ]
 GHOST_ENC=$(urlenc '不存在目录')
 [ "$(curlx -o /dev/null -w '%{http_code}' -X DELETE \
-    "$BASE/notes/folders?user=$U&path=$GHOST_ENC")" = "404" ]
+    "$BASE/notes/folders?path=$GHOST_ENC")" = "404" ]
 echo "[2f OK] 非空文件夹 422、不存在文件夹 404（中文 query 已百分号编码）"
 
 # ============================================================
 # 3) 笔记 CRUD + 跨文件夹移动（身份不变、只换目录）
 # ============================================================
 write_json p-note-create.json "{'title': 'T5验收根层笔记', 'content': '根层正文初版', 'tags': ['验收'], 'related': []}"
-NOTE=$(curlx -X POST "$BASE/notes?user=$U" -H 'Content-Type: application/json' \
+NOTE=$(curlx -X POST "$BASE/notes" -H 'Content-Type: application/json' \
   --data-binary @"$SANDBOX_ROOT_WIN/p-note-create.json" | "$PY" -c "
 import sys, json
 from urllib.parse import quote
@@ -248,17 +250,17 @@ print(n['id'] + ' ' + quote(n['id'], safe=''))" | tr -d '\r')
 export NOTE_ID=${NOTE% *}; export NOTE_ENC=${NOTE#* }
 echo "[3a OK] 根层新建笔记 id=$NOTE_ID"
 
-curlx "$BASE/notes/$NOTE_ENC?user=$U" | "$PY" -c "
+curlx "$BASE/notes/$NOTE_ENC" | "$PY" -c "
 import sys, json, os
 n = json.load(sys.stdin)
 assert n['id'] == os.environ['NOTE_ID'] and n['folder'] == '', n
 assert '根层正文初版' in n['content'], n
 print('[3b OK] GET 单篇含正文与 folder')"
 
-export CREATED_BEFORE=$(curlx "$BASE/notes/$NOTE_ENC?user=$U" | "$PY" -c "
+export CREATED_BEFORE=$(curlx "$BASE/notes/$NOTE_ENC" | "$PY" -c "
 import sys, json; print(json.load(sys.stdin)['created'])" | tr -d '\r')
 write_json p-note-rename.json "{'title': 'T5验收根层笔记-改名', 'content': '正文修订版', 'tags': ['验收', '修订'], 'related': []}"
-curlx -X PUT "$BASE/notes/$NOTE_ENC?user=$U" -H 'Content-Type: application/json' \
+curlx -X PUT "$BASE/notes/$NOTE_ENC" -H 'Content-Type: application/json' \
   --data-binary @"$SANDBOX_ROOT_WIN/p-note-rename.json" | "$PY" -c "
 import sys, json, os
 n = json.load(sys.stdin)['data']
@@ -270,7 +272,7 @@ print('[3c OK] PUT 改标题：id/created 不变，H1 与文件名同步更新')
 
 # 在 k8s 文件夹新建，再移回根层：移动只换目录、id 与日期前缀不变
 write_json p-note-k8s.json "{'title': 'T5验收移动笔记', 'content': '待移动正文', 'tags': ['验收'], 'folder': 'k8s'}"
-MOVE=$(curlx -X POST "$BASE/notes?user=$U" -H 'Content-Type: application/json' \
+MOVE=$(curlx -X POST "$BASE/notes" -H 'Content-Type: application/json' \
   --data-binary @"$SANDBOX_ROOT_WIN/p-note-k8s.json" | "$PY" -c "
 import sys, json
 from urllib.parse import quote
@@ -283,13 +285,13 @@ echo "[3d OK] k8s/ 内新建笔记 id=$MOVE_ID"
 "$PY" -c "
 from pathlib import Path
 import os, frontmatter
-coll = Path(r'$SANDBOX_ROOT_WIN/users/$U/notes')
+coll = Path(r'$SANDBOX_ROOT_WIN/data/notes')
 hit = [x for x in (coll / 'k8s').glob('*.md') if frontmatter.load(x).get('id') == os.environ['MOVE_ID']]
 assert len(hit) == 1, 'k8s 磁盘文件未落地'
 print('[3e OK] 文件夹归属由物理相对路径表达（notes/k8s/ 下真实文件）:', hit[0].name)"
 
 write_json p-note-move-root.json "{'title': 'T5验收移动笔记', 'content': '待移动正文', 'tags': ['验收'], 'folder': ''}"
-curlx -X PUT "$BASE/notes/$MOVE_ENC?user=$U" -H 'Content-Type: application/json' \
+curlx -X PUT "$BASE/notes/$MOVE_ENC" -H 'Content-Type: application/json' \
   --data-binary @"$SANDBOX_ROOT_WIN/p-note-move-root.json" | "$PY" -c "
 import sys, json, os
 n = json.load(sys.stdin)['data']
@@ -299,23 +301,23 @@ print('[3f OK] PUT 显式 folder=\"\" 移回根层，id 不变')"
 "$PY" -c "
 from pathlib import Path
 import os, frontmatter
-coll = Path(r'$SANDBOX_ROOT_WIN/users/$U/notes')
+coll = Path(r'$SANDBOX_ROOT_WIN/data/notes')
 root_hit = [x for x in coll.glob('*.md') if frontmatter.load(x).get('id') == os.environ['MOVE_ID']]
 k8s_left = [x for x in (coll / 'k8s').glob('*.md') if frontmatter.load(x).get('id') == os.environ['MOVE_ID']]
 assert len(root_hit) == 1 and not k8s_left, '移动后新旧目录状态异常'
 print('[3g OK] 磁盘上只换目录：根层存在、k8s/ 旧文件已删除')"
 
-curlx -X DELETE "$BASE/notes/$MOVE_ENC?user=$U" | "$PY" -c "
+curlx -X DELETE "$BASE/notes/$MOVE_ENC" | "$PY" -c "
 import sys, json
 assert json.load(sys.stdin)['ok']
 print('[3h OK] DELETE 笔记')"
-[ "$(curlx -o /dev/null -w '%{http_code}' "$BASE/notes/$MOVE_ENC?user=$U")" = "404" ]
+[ "$(curlx -o /dev/null -w '%{http_code}' "$BASE/notes/$MOVE_ENC")" = "404" ]
 echo "[3i OK] 删除后 GET 404"
 
 # 移动 + 删除都应在 notes/.backup 留扁平备份，且 k8s 旧路径备份带文件夹前缀
 "$PY" -c "
 from pathlib import Path
-bak = Path(r'$SANDBOX_ROOT_WIN/users/$U/notes/.backup')
+bak = Path(r'$SANDBOX_ROOT_WIN/data/notes/.backup')
 files = [p.name for p in bak.glob('*.md')]
 assert files, '笔记写操作未产生 .backup 备份'
 assert any(n.startswith('k8s__') for n in files), ('缺 k8s 文件夹前缀备份: ' + str(files))
@@ -332,7 +334,7 @@ png = base64.b64decode(
 pathlib.Path(r'$SANDBOX_ROOT_WIN/tiny.png').write_bytes(png)
 pathlib.Path(r'$SANDBOX_ROOT_WIN/fake.png').write_bytes(b'not an image')"
 
-ASSET_ROOT=$(curlx -X POST "$BASE/notes/assets?user=$U" \
+ASSET_ROOT=$(curlx -X POST "$BASE/notes/assets" \
   -F "file=@$SANDBOX_ROOT_WIN/tiny.png;type=image/png" | "$PY" -c "
 import sys, json, re
 d = json.load(sys.stdin)['data']
@@ -347,7 +349,7 @@ echo "[4a OK] 根层资产上传 name=$ASSET_ROOT（无前缀，path=assets/...�
 "$PY" -c "
 import pathlib
 pathlib.Path(r'$SANDBOX_ROOT_WIN/folder.txt').write_text('验收目录/改名目录', encoding='utf-8')"
-ASSET_CN=$(curlx -X POST "$BASE/notes/assets?user=$U" \
+ASSET_CN=$(curlx -X POST "$BASE/notes/assets" \
   -F "folder=<$SANDBOX_ROOT_WIN/folder.txt" \
   -F "file=@$SANDBOX_ROOT_WIN/tiny.png;type=image/png" | "$PY" -c "
 import sys, json, re
@@ -359,7 +361,7 @@ echo "[4b OK] 中文深度 2 文件夹资产：磁盘名带扁平前缀，path �
 
 # GET 回读：200 + image/png + 字节一致
 CT=$(curlx -o "$SANDBOX_ROOT_WIN/back.png" -w '%{http_code} %{content_type}' \
-  "$BASE/notes/assets/$ASSET_ROOT?user=$U")
+  "$BASE/notes/assets/$ASSET_ROOT")
 [ "${CT%% *}" = "200" ] || { echo "[FATAL] 取图非 200: $CT"; exit 1; }
 [ "${CT#* }" = "image/png" ] || { echo "[FATAL] content-type 异常: $CT"; exit 1; }
 "$PY" -c "
@@ -370,9 +372,9 @@ assert a == b, '取图字节不一致'
 print('[4c OK] GET 取图 200 image/png，字节与上传一致')"
 
 # 安全闸门：伪装 svg 扩展名 / 非图片 magic byte 均 422
-[ "$(curlx -o /dev/null -w '%{http_code}' -X POST "$BASE/notes/assets?user=$U" \
+[ "$(curlx -o /dev/null -w '%{http_code}' -X POST "$BASE/notes/assets" \
   -F "file=@$SANDBOX_ROOT_WIN/tiny.png;filename=x.svg;type=image/svg+xml")" = "422" ]
-[ "$(curlx -o /dev/null -w '%{http_code}' -X POST "$BASE/notes/assets?user=$U" \
+[ "$(curlx -o /dev/null -w '%{http_code}' -X POST "$BASE/notes/assets" \
   -F "file=@$SANDBOX_ROOT_WIN/fake.png;type=image/png")" = "422" ]
 echo "[4d OK] svg 扩展名与伪装内容均 422（magic byte 嗅探 + 白名单）"
 
@@ -380,7 +382,7 @@ echo "[4d OK] svg 扩展名与伪装内容均 422（magic byte 嗅探 + 白名�
 # 再移回根层（深度 0），服务端按新深度自动改写为 assets/（移动不裂图）。
 # 深度 2 的 path 规则已由 4b（验收目录/改名目录 → ../../assets/）覆盖。
 write_json p-note-image.json "{'title': 'T5验收图片笔记', 'content': '![](assets/' + os.environ['ASSET_ROOT'] + ')', 'tags': [], 'folder': 'k8s'}"
-IMG=$(curlx -X POST "$BASE/notes?user=$U" -H 'Content-Type: application/json' \
+IMG=$(curlx -X POST "$BASE/notes" -H 'Content-Type: application/json' \
   --data-binary @"$SANDBOX_ROOT_WIN/p-note-image.json" | "$PY" -c "
 import sys, json, os
 from urllib.parse import quote
@@ -393,7 +395,7 @@ export IMG_ID=${IMG% *}; export IMG_ENC=${IMG#* }
 echo "[4e OK] 深度 1 笔记正文链接自动归一为 ../assets/（深度 2 的 ../../ 规则见 4b）"
 
 write_json p-note-image-move.json "{'title': 'T5验收图片笔记', 'content': '![](assets/' + os.environ['ASSET_ROOT'] + ')', 'tags': [], 'folder': ''}"
-curlx -X PUT "$BASE/notes/$IMG_ENC?user=$U" -H 'Content-Type: application/json' \
+curlx -X PUT "$BASE/notes/$IMG_ENC" -H 'Content-Type: application/json' \
   --data-binary @"$SANDBOX_ROOT_WIN/p-note-image-move.json" | "$PY" -c "
 import sys, json, os
 n = json.load(sys.stdin)['data']
@@ -406,7 +408,7 @@ print('[4f OK] 移回根层后图片链接按深度改写为 assets/（通用 Ma
 "$PY" -c "
 from pathlib import Path
 import os, frontmatter
-coll = Path(r'$SANDBOX_ROOT_WIN/users/$U/notes')
+coll = Path(r'$SANDBOX_ROOT_WIN/data/notes')
 hit = [p for p in coll.glob('*.md') if frontmatter.load(p).get('id') == os.environ['IMG_ID']]
 assert len(hit) == 1
 raw = hit[0].read_text(encoding='utf-8')
@@ -416,12 +418,12 @@ assert 'folder' not in raw.split('---', 2)[1], 'frontmatter 不得出现 folder 
 assert '# T5验收图片笔记' in raw and ('assets/' + os.environ['ASSET_ROOT']) in raw
 print('[4g OK] 磁盘 .md 纯文本可读：frontmatter 固定四键、归属仅由路径表达，记事本/Obsidian 可开')"
 
-curlx -X DELETE "$BASE/notes/$IMG_ENC?user=$U" | "$PY" -c "
+curlx -X DELETE "$BASE/notes/$IMG_ENC" | "$PY" -c "
 import sys, json; assert json.load(sys.stdin)['ok']; print('[4h-1 OK] 图片笔记删除 ok')"
-curlx -X DELETE "$BASE/notes/$NOTE_ENC?user=$U" | "$PY" -c "
+curlx -X DELETE "$BASE/notes/$NOTE_ENC" | "$PY" -c "
 import sys, json; assert json.load(sys.stdin)['ok']; print('[4h-2 OK] 改名笔记删除 ok')"
-[ "$(curlx -o /dev/null -w '%{http_code}' "$BASE/notes/$IMG_ENC?user=$U")" = "404" ]
-[ "$(curlx -o /dev/null -w '%{http_code}' "$BASE/notes/$NOTE_ENC?user=$U")" = "404" ]
+[ "$(curlx -o /dev/null -w '%{http_code}' "$BASE/notes/$IMG_ENC")" = "404" ]
+[ "$(curlx -o /dev/null -w '%{http_code}' "$BASE/notes/$NOTE_ENC")" = "404" ]
 echo "[4h OK] 清理两篇验收笔记，删除后均 404"
 
 # ============================================================
@@ -429,32 +431,32 @@ echo "[4h OK] 清理两篇验收笔记，删除后均 404"
 # ============================================================
 CHILD_ENC=$(urlenc '验收目录/改名目录')
 PARENT_ENC=$(urlenc '验收目录')
-curlx -X DELETE "$BASE/notes/folders?user=$U&path=$CHILD_ENC" | "$PY" -c "
+curlx -X DELETE "$BASE/notes/folders?path=$CHILD_ENC" | "$PY" -c "
 import sys, json; assert json.load(sys.stdin)['ok']; print('[5a OK] 空子文件夹删除成功')"
-curlx -X DELETE "$BASE/notes/folders?user=$U&path=$PARENT_ENC" | "$PY" -c "
+curlx -X DELETE "$BASE/notes/folders?path=$PARENT_ENC" | "$PY" -c "
 import sys, json; assert json.load(sys.stdin)['ok']; print('[5b OK] 空父文件夹删除成功')"
 
-curlx "$BASE/notes?user=$U" | "$PY" -c "
+curlx "$BASE/notes" | "$PY" -c "
 import sys, json
 d = json.load(sys.stdin)
 assert d['count'] == 2, d
 assert [f['path'] for f in d['folders']] == ['k8s'], d
 assert all('T5' not in i['title'] for i in d['items']), '验收临时笔记残留'
-print('[5c OK] 列表回到基线：2 篇 example 笔记、仅 k8s 文件夹、无验收残留')"
+print('[5c OK] 列表回到基线：2 篇样例笔记、仅 k8s 文件夹、无验收残留')"
 
 # ============================================================
 # 6) 数据主权闸门：validate.py 契约校验（含 notes 递归 + memos + ics）
 # ============================================================
-"$PY" "$REPO_ROOT_WIN/data-samples/validate.py" "$SANDBOX_ROOT_WIN/users/$U" >/dev/null \
+"$PY" "$REPO_ROOT_WIN/data-samples/validate.py" "$SANDBOX_ROOT_WIN/data" >/dev/null \
   && echo "[6 OK] validate.py 契约校验通过（ics + memos + notes 递归，保留子树排除）"
 
 # ============================================================
-# 7) T2 迁移 CLI 沙箱复演（独立迷你 notes 布局，不碰服务器与真实 me/）
+# 7) T2 迁移 CLI 沙箱复演（独立迷你 notes 布局，不碰服务器与真实 data/）
 # ============================================================
 echo "=== T2 迁移 CLI 沙箱复演 ==="
 "$PY" -c "
 import pathlib
-root = pathlib.Path(r'$SANDBOX_ROOT_WIN/mig/me')
+root = pathlib.Path(r'$SANDBOX_ROOT_WIN/mig/data')
 notes = root / 'notes'
 (notes / '.backup').mkdir(parents=True)
 (notes / 'assets').mkdir(parents=True)
@@ -469,7 +471,7 @@ def md(doc_id, title):
 (root / 'calendar.ics').write_bytes(b'BEGIN:VCALENDAR\nEND:VCALENDAR\n')
 print('[7a OK] 迷你 notes 布局夹具就绪（2 活跃 + 1 冷备份 + 1 资产 + calendar.ics）')"
 
-MIG_USER_WIN="$SANDBOX_ROOT_WIN/mig/me"
+MIG_USER_WIN="$SANDBOX_ROOT_WIN/mig/data"
 MIG_BAK_WIN="$SANDBOX_ROOT_WIN/mig-backups"
 MIG_LOG="$SANDBOX_ROOT/mig.out"
 "$PY" "$REPO_ROOT_WIN/scripts/migrate-notes-to-memos.py" \
@@ -496,7 +498,7 @@ assert (root / 'calendar.ics').read_bytes() == b'BEGIN:VCALENDAR\nEND:VCALENDAR\
 zips = list(Path(r'$MIG_BAK_WIN').glob('*.zip'))
 assert len(zips) == 1, ('仓库外备份应恰好 1 个 zip: ' + str(zips))
 with zipfile.ZipFile(zips[0]) as zf:
-    assert 'me/notes/2026-09-14-甲.md' in zf.namelist()
+    assert 'data/notes/2026-09-14-甲.md' in zf.namelist()
 print('[7c OK] 落盘核验：notes→memos、活跃 id 重写、冷备份原样、资产/ics 无损、仓库外 zip 备份')"
 
 # 一次性闸门：对已迁移目录再跑必须被预检拒绝（exit 1），且不产生新备份
@@ -526,4 +528,4 @@ else
 fi
 
 echo ""
-echo "[笔记模块验收通过] 笔记 API 链/文件夹/移动/资产/数据主权/迁移 CLI 全链路 OK；me/ 未被修改；沙箱将由 trap 清理"
+echo "[笔记模块验收通过] 笔记 API 链/文件夹/移动/资产/数据主权/迁移 CLI 全链路 OK；真实 data/ 未被修改；沙箱将由 trap 清理"

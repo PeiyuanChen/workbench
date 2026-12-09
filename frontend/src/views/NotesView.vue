@@ -11,7 +11,6 @@
 import { computed, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useNotesStore } from "../stores/notes";
-import { useUiStore } from "../stores/ui";
 import { useDocSession } from "../composables/useDocSession";
 import BaseModal from "../components/BaseModal.vue";
 import MarkdownEditor from "../components/MarkdownEditor.vue";
@@ -23,7 +22,6 @@ import type { FolderNode } from "../lib/folders";
 import type { NoteFolder } from "../types";
 
 const notes = useNotesStore();
-const ui = useUiStore();
 const route = useRoute();
 const router = useRouter();
 // 一行接上文档编辑会话（含 folder 延迟提交：自动保存不移动文件，显式保存才移动）
@@ -44,16 +42,8 @@ watch(
 const selectedFolder = ref<string | null>(null);
 
 onMounted(() => {
-  if (!notes.items.length && !notes.loading) notes.load(ui.user);
+  if (!notes.items.length && !notes.loading) notes.load();
 });
-watch(
-  () => ui.user,
-  () => {
-    notes.close();
-    selectedFolder.value = null;
-    notes.load(ui.user);
-  },
-);
 
 // 树拍平（默认全展开；数据量为个人笔记规模，无需折叠态）
 const flatTree = computed<FolderNode[]>(() => {
@@ -101,9 +91,9 @@ async function submitCreateNote() {
   creating.value = true;
   createNoteError.value = "";
   try {
-    const note = await notes.create({ title, folder: newFolder.value }, ui.user);
+    const note = await notes.create({ title, folder: newFolder.value });
     showCreateNote.value = false;
-    await notes.open(note.id, ui.user);
+    await notes.open(note.id);
   } catch (e) {
     createNoteError.value = errMsg(e);
   } finally {
@@ -140,7 +130,7 @@ async function submitCreateFolder() {
   folderBusy.value = true;
   folderError.value = "";
   try {
-    const folder = await notes.createFolder(path, ui.user);
+    const folder = await notes.createFolder(path);
     showCreateFolder.value = false;
     selectedFolder.value = folder.path;
   } catch (e) {
@@ -163,7 +153,7 @@ async function submitRename() {
   folderBusy.value = true;
   renameError.value = "";
   try {
-    const folder = await notes.renameFolder(renamePath.value, next, ui.user);
+    const folder = await notes.renameFolder(renamePath.value, next);
     showRename.value = false;
     // 选中态跟随新路径（选中的正是被改名文件夹或其子树时）
     if (selectedFolder.value !== null && isInFolder(selectedFolder.value, renamePath.value)) {
@@ -187,7 +177,7 @@ async function submitDeleteFolder() {
   folderBusy.value = true;
   deleteFolderError.value = "";
   try {
-    await notes.deleteFolder(deleteFolderPath.value, ui.user);
+    await notes.deleteFolder(deleteFolderPath.value);
     showDeleteFolder.value = false;
     if (selectedFolder.value !== null && isInFolder(selectedFolder.value, deleteFolderPath.value)) {
       selectedFolder.value = null;
@@ -247,7 +237,6 @@ const editorDefaultMode: EditorMode = "edit";
       <span class="mono-path">{{ notes.current.filename || "根层" }}</span>
       <span v-if="notes.current.folder" class="tag t-blue">{{ notes.current.folder }}</span>
       <span v-else class="tag t-slate">根层散放</span>
-      <span v-if="ui.user === 'example'" class="tag t-amber" style="margin-left: 6px">示例数据</span>
     </div>
     <!-- 元信息行：所属文件夹在左、标签在右，同一行；窄屏自动换行 -->
     <div class="note-tags-row note-meta-row">
@@ -270,7 +259,6 @@ const editorDefaultMode: EditorMode = "edit";
     <MarkdownEditor
       v-model="s.draft.content"
       :preview-source="s.previewSource"
-      :user="ui.user"
       :image-base="NOTES.imageBase"
       :default-mode="editorDefaultMode"
       :upload-image="s.uploadImage"

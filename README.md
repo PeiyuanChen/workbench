@@ -53,10 +53,10 @@ Every memo is a plain-text file under `memos/`.
 
 | Data | Format | Location |
 | --- | --- | --- |
-| Todos + calendar events | iCalendar `.ics` (RFC 5545) | `data/users/{user}/calendar.ics` |
-| Memos | Markdown (YAML frontmatter, id prefix `memo-`) | `data/users/{user}/memos/YYYY-MM-DD-title.md` |
-| Notes | Markdown (YAML frontmatter, id prefix `note-`) | `data/users/{user}/notes/<folder>/YYYY-MM-DD-title.md` |
-| Timelines | Markdown (YAML frontmatter) | `data/users/{user}/timeline/YYYY/MM.md` |
+| Todos + calendar events | iCalendar `.ics` (RFC 5545) | `data/calendar.ics` |
+| Memos | Markdown (YAML frontmatter, id prefix `memo-`) | `data/memos/YYYY-MM-DD-title.md` |
+| Notes | Markdown (YAML frontmatter, id prefix `note-`) | `data/notes/<folder>/YYYY-MM-DD-title.md` |
+| Timelines | Markdown (YAML frontmatter) | `data/timeline/YYYY/MM.md` |
 
 Without this application, the files still open in a text editor, Obsidian,
 Apple/Google Calendar, or any CalDAV client. **The software is just a skin**:
@@ -74,9 +74,7 @@ workbench/
 ├─ backend/        # FastAPI backend (api → service → datastore, one-way dependencies; API reference in backend/README.md)
 ├─ frontend/       # Vue 3 + Vite + TS + Tailwind + Pinia
 ├─ scripts/        # One-command dev.sh launcher and milestone acceptance scripts
-├─ data/users/
-│  ├─ me/          # Your real data directory
-│  └─ example/     # Sample data (demo/testing — safe to experiment with)
+├─ data/           # Your data root: calendar.ics, memos/, notes/, timeline/ (created on first write; gitignored)
 ├─ data-samples/   # Reference samples + validate.py contract checker
 ├─ prototype/      # Static prototype (layout baseline)
 └─ CLAUDE.md       # Project working rules (data contract, stack, milestones)
@@ -93,6 +91,8 @@ On Windows git-bash, from the repository root:
 
 ```bash
 bash scripts/dev.sh
+# custom data root (files live directly under E:/jack):
+WORKBENCH_DATA=E:/jack bash scripts/dev.sh
 ```
 
 The script starts the FastAPI backend (:8000), then the Vite frontend (:5173),
@@ -103,15 +103,19 @@ waits for health checks to pass, and opens your browser automatically. Press
 > Before the first run, create the backend virtual environment (see "Manual
 > startup" below); otherwise the script exits with a missing-interpreter error.
 
-Then open **http://127.0.0.1:5173**. A data-source switcher sits at the bottom
-of the sidebar:
-
-- `me` — your own data directory (the app defaults to this; empty at first);
-- `example` — sample data, a fully populated demo.
+Then open **http://127.0.0.1:5173**. This is a single-machine, single-user
+workbench: it reads and writes the data root directly (default `data/`, empty at
+first, no data-source switcher). To use another directory, set
+`WORKBENCH_DATA` to it (for example `WORKBENCH_DATA=E:/jack`), and the files
+live directly under `E:/jack/calendar.ics`, `E:/jack/memos/`, and so on.
 
 To see your own real data, drop `.ics` / `.md` files into
-`data/users/me/` (see the table above) and refresh; editing the files
+`data/` (see the table above) and refresh; editing the files
 directly in a text editor is reflected on refresh as well.
+
+> Upgrading from the old `data/users/me/` layout? Run
+> `backend/.venv/Scripts/python.exe scripts/migrate-data-root.py` once; it writes
+> an outside-repo zip backup first and refuses to overwrite existing data.
 
 ## Manual startup (for debugging each side separately)
 
@@ -137,8 +141,7 @@ Optional environment variables:
 
 | Variable | Purpose | Default |
 | --- | --- | --- |
-| `WORKBENCH_USER` | Default user directory (when `?user=` is omitted) | `me` |
-| `WORKBENCH_DATA` | Data root (still organized as `users/{user}/`) | `data/` inside the repo |
+| `WORKBENCH_DATA` | Data root itself (absolute path recommended, e.g. `E:/jack`); business files live directly under it | `data/` inside the repo |
 
 ### Frontend
 
@@ -167,7 +170,7 @@ not duplicated here, to keep a single source of truth.
 cd backend && uv run pytest        # or: python -m pytest inside .venv
 
 # Data-contract validation (field legality, unique UIDs, complete frontmatter)
-python data-samples/validate.py data/users/example
+python data-samples/validate.py data
 ```
 
 ## Milestones

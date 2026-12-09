@@ -5,18 +5,16 @@ import { onMounted, ref } from "vue";
 import TodoEditPanel from "../components/TodoEditPanel.vue";
 import { blockText, dueText } from "../lib/format";
 import { useTodosStore } from "../stores/todos";
-import { useUiStore } from "../stores/ui";
 import type { Todo } from "../types";
 
 const todos = useTodosStore();
-const ui = useUiStore();
 
 const editingUid = ref<string | null>(null);
 const writeError = ref("");
 const writeBusy = ref("");
 
 onMounted(() => {
-  if (!todos.items.length && !todos.loading) todos.load(ui.user);
+  if (!todos.items.length && !todos.loading) todos.load();
 });
 
 async function toggleDone(t: Todo) {
@@ -24,8 +22,8 @@ async function toggleDone(t: Todo) {
   writeBusy.value = t.uid;
   writeError.value = "";
   try {
-    if (t.status === "COMPLETED") await todos.reopen(t.uid, ui.user);
-    else await todos.complete(t.uid, ui.user);
+    if (t.status === "COMPLETED") await todos.reopen(t.uid);
+    else await todos.complete(t.uid);
   } catch (e) {
     writeError.value = e instanceof Error ? e.message : String(e);
   } finally {

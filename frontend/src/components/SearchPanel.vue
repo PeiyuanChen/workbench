@@ -11,16 +11,14 @@ import AppIcon from "./AppIcon.vue";
 import BaseModal from "./BaseModal.vue";
 import { useSearch } from "../composables/useSearch";
 import { fieldLabel, groupHits, splitHighlight } from "../lib/search";
-import { useUiStore } from "../stores/ui";
 import type { SearchHit, SearchScope } from "../types";
 
 const emit = defineEmits<{ close: [] }>();
 
-const ui = useUiStore();
 const router = useRouter();
 const input = ref<HTMLInputElement | null>(null);
 
-const { q, scope, items, loading, error, runNow } = useSearch(() => ui.user);
+const { q, scope, items, loading, error, runNow } = useSearch();
 const groups = computed(() => groupHits(items.value));
 
 const scopes: { value: SearchScope; label: string }[] = [

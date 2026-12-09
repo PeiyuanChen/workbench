@@ -17,12 +17,8 @@ function readThemePref(): ThemePref {
   return "system";
 }
 
-// 全局轻量状态：数据目录用户（me=真实 / example=示例数据）+ 外观主题
+// 全局轻量状态：外观主题（单机单用户，不再有数据目录选择）
 export const useUiStore = defineStore("ui", () => {
-  // M2 起默认走真实数据路径 data/users/me/（验收纪律）；example 仍可切换，
-  // 切换后所有写入口标"示例数据"提示
-  const user = ref("me");
-
   // ---- 外观主题：<html data-theme> 驱动 app.css 的「磁青」token 翻转 ----
   const theme = ref<ThemePref>(readThemePref());
 
@@ -58,5 +54,5 @@ export const useUiStore = defineStore("ui", () => {
     theme.value = t;
   }
 
-  return { user, theme, resolvedTheme, setTheme };
+  return { theme, resolvedTheme, setTheme };
 });

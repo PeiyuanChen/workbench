@@ -1,19 +1,16 @@
 <script setup lang="ts">
-import { onMounted, watch } from "vue";
+import { onMounted } from "vue";
 import { useTimelineStore } from "../stores/timeline";
-import { useUiStore } from "../stores/ui";
 
 const tl = useTimelineStore();
-const ui = useUiStore();
 
 onMounted(() => {
-  if (!tl.loading) tl.load(ui.user);
+  if (!tl.loading) tl.load();
 });
-watch(() => ui.user, () => tl.load(ui.user));
 
 function shift(delta: number) {
   tl.shift(delta);
-  tl.load(ui.user);
+  tl.load();
 }
 function pad(n: number) {
   return String(n).padStart(2, "0");

@@ -39,7 +39,8 @@ Web 先行（PWA），未来 iOS/Android 复用同一后端。
 ## API（M2 可写，M3 加生成；M1 只读 GET 已完成）
 
 M2 写：`POST/PATCH/DELETE /api/todos`（含 parent、DUE、DTSTART+DURATION、象限标签）、`POST/PATCH/DELETE /api/events`、`PUT/POST /api/memos`（备忘；物理目录 `memos/`、id 前缀 `memo-`、资产端点 `/api/memos/assets`）、`/api/notes`（T3 起为「笔记」模块：真实文件夹 CRUD + 笔记 CRUD + `/api/notes/assets`，ADR-0001/0002）。
-> 迁移状态（#2/T1、#3/T2 均已完成）：全链路已切到 memos；真实 `data/users/me/` 已由 `scripts/migrate-notes-to-memos.py` 一次性迁到 `memos/`（仓外 zip 备份、冷备份不重写、失败自动回滚）。该脚本带防重复执行预检，勿对已迁移目录再跑。
+> 迁移状态（#2/T1、#3/T2 均已完成）：全链路已切到 memos；真实数据已由 `scripts/migrate-notes-to-memos.py` 一次性迁到 `memos/`（仓外 zip 备份、冷备份不重写、失败自动回滚）。该脚本带防重复执行预检，勿对已迁移目录再跑。
+> 目录布局（2026-12-09）：已由 `scripts/migrate-data-root.py` 把 `data/users/me/` 平移到数据根 `data/`；数据根直接包含 `calendar.ics`、`memos/`、`notes/`、`timeline/`、`.backup/`，不再有 `users/me` 两级。`WORKBENCH_DATA` 指数据根本身（如 `E:/jack`），默认 `<仓库>/data`。
 M3：`POST /api/timeline/generate?range=2026-03`（LLM 基于该范围待办+事件+备忘，用固定模板 prompt 生成，**落盘为 timeline md**，可重新生成、可手改）。
 
 ## 界面基准
@@ -58,8 +59,8 @@ M3：`POST /api/timeline/generate?range=2026-03`（LLM 基于该范围待办+事
 
 ## 验收纪律（不可跳过）
 
-1. **"测试通过" ≠ 任务完成**。每个里程碑/功能的完成定义 = 功能正确（pytest 绿）**且**交付验收通过：真实数据走通默认使用路径（`data/users/me/`）。
-2. **演示数据只放 `data/users/example/`**，禁止用演示数据宣告里程碑验收通过。
+1. **"测试通过" ≠ 任务完成**。每个里程碑/功能的完成定义 = 功能正确（pytest 绿）**且**交付验收通过：真实数据走通默认使用路径（`data/`）。
+2. **样例数据只放 `data-samples/`**，验收脚本播种到临时沙箱数据根 `data/`；禁止用样例数据宣告验收。
 3. **完成声明必须附证据**：验收命令、实际输出（count/关键字段），而非"已验证"。
 4. **每个里程碑在 CLAUDE.md 里写明一条可执行的验收命令**（curl/脚本 + 断言 + 期望输出）。
 
@@ -68,7 +69,7 @@ M3：`POST /api/timeline/generate?range=2026-03`（LLM 基于该范围待办+事
 - **M1**：FastAPI 读 `data/` 开放文件 → 返回只读 JSON；前端渲染五视图（可先对照静态原型用真实数据）。验收：能看到自己真实数据。
   - 验收命令（后端启动后执行）：
     ```bash
-    curl -s "http://127.0.0.1:8000/api/todos?user=me" | python -c "
+    curl -s "http://127.0.0.1:8000/api/todos" | python -c "
     import sys, json
     d = json.load(sys.stdin)
     assert d['count'] >= 3, f'待办数不足: {d[\"count\"]}'
@@ -77,7 +78,7 @@ M3：`POST /api/timeline/generate?range=2026-03`（LLM 基于该范围待办+事
     print(f'[M1 OK] count={d[\"count\"]}, 含子任务={sum(t[\"children_total\"] for t in d[\"items\"])}')
     "
     ```
-    期望：退出码 0，输出 `[M1 OK] count=3, 含子任务=2`。退出码非 0 即验收失败。
+    期望：退出码 0，输出 `[M1 OK] count=…, 含子任务=…`（count≥3 且含真实待办；数字随真实数据演进）。退出码非 0 即验收失败。
 - **M2**：待办/事件/备忘可增删改（直读直写 .ics/.md，含原子写、备份、回读闸门，规格见 `SPEC-M2.md`）；父子任务、三阶段时间可写。Radicale 不在 M2。
   - 验收命令（后端启动后，git-bash 仓库根执行）：
     ```bash
@@ -107,14 +108,14 @@ M3：`POST /api/timeline/generate?range=2026-03`（LLM 基于该范围待办+事
 
 ## 全局检索验收（B1：按需全量扫描，零索引）
 
-- 实现：`GET /api/search?q=&scope=all|todos|memos|notes&limit=50&user=`；
+- 实现：`GET /api/search?q=&scope=all|todos|memos|notes&limit=50`；
   每次请求现读 `data/` 下 `.ics`/`.md`，不建索引、不缓存、不引入数据库；
   大小写不敏感子串匹配，默认搜全部状态（含已完成/已放弃待办）。
 - 入口：侧栏「检索」+ `Ctrl+K`（全局面板），结果分 待办/备忘/笔记，点击跳转并打开详情。
 - 验收命令（后端启动后，git-bash 仓库根；Windows 编码对策同 M2）：
   ```bash
   export PYTHONUTF8=1
-  curl -s "http://127.0.0.1:8000/api/search?q=pagecache&user=me" | python -c "
+  curl -s "http://127.0.0.1:8000/api/search?q=pagecache" | python -c "
   import sys, json
   d = json.load(sys.stdin)
   assert d['count'] >= 1, f'pagecache 应命中真实笔记: {d}'
@@ -128,8 +129,8 @@ M3：`POST /api/timeline/generate?range=2026-03`（LLM 基于该范围待办+事
 
 ## 多用户扩展预留（现在单用户，但别埋雷）
 
-- 不写登录/权限；但所有数据路径走 `core.data_root()`，目录用 `data/users/me/...` 起步。
-- 将来加"每人私有工作台"只需：加认证 + data_root(user) + 查询过滤；业务逻辑不变。**协作式多用户不做、不预埋。**
+- 不写登录/权限；当前固定单用户，所有数据路径走无参 `core.data_root()`，默认落到 `<仓库>/data/`，可用 `WORKBENCH_DATA` 指向任意数据根（如 `E:/jack`）。
+- 将来加"每人私有工作台"只需：加认证 + 给 `data_root` 加身份参数 + 查询过滤；业务逻辑不变。**协作式多用户不做、不预埋。**
 
 ## Agent skills
 

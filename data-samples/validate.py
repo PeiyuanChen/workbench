@@ -2,7 +2,7 @@
 
 用法：
     python validate.py                 # 校验 data-samples 自身
-    python validate.py <目录>          # 校验指定用户数据目录（如 ../data/users/example）
+    python validate.py <目录>          # 校验指定数据根（如 ../data 或 E:/jack）
     uv run --with icalendar python validate.py
 
 校验项（任一失败即契约违规，退出码 1）：

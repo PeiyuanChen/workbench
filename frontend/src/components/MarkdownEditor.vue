@@ -36,8 +36,6 @@ const props = withDefaults(
     modelValue: string;
     /** 预览渲染源（父组件合成 H1 后的完整 Markdown） */
     previewSource: string;
-    /** 数据目录参数（me/example…），拼到图片请求 query 上 */
-    user?: string;
     /** 资产 HTTP 基址：备忘 /api/memos/assets，笔记 /api/notes/assets */
     imageBase: string;
     /** 初始模式：备忘默认分屏（现状零回退），笔记默认纯编辑 */
@@ -47,7 +45,6 @@ const props = withDefaults(
     uploadImage: (file: File) => Promise<AssetUpload>;
   }>(),
   {
-    user: "",
     defaultMode: "split",
     placeholder:
       "正文用 Markdown 书写：**粗体**、*斜体*、- 列表、表格；图片可点工具栏或直接粘贴/拖入",
@@ -58,7 +55,7 @@ const emit = defineEmits<{ "update:modelValue": [value: string] }>();
 
 // 预览 HTML：渲染内核与导出共用 lib/markdown（本组件不再经 MarkdownView 浅壳）
 const previewHtml = computed(() =>
-  renderMarkdown(props.previewSource, { user: props.user, imageBase: props.imageBase }),
+  renderMarkdown(props.previewSource, { imageBase: props.imageBase }),
 );
 
 // 本地模式态：仅 ref，不落 storage、不随文档保存

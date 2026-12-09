@@ -15,7 +15,7 @@
 |---|---|---|
 | 1 | 完成/放弃 | 三态：`NEEDS-ACTION` / `COMPLETED` / `CANCELLED`；放弃 = `STATUS:CANCELLED`（RFC 5545 标准值，外部日历显示"已取消"，自家 UI 文案显示"已放弃"）。**不使用非标准的 ABANDONED 状态值，不加 X-ABANDONED 扩展**（未知 STATUS 在外部日历会被当成未完成，违反数据主权；单一标准值最简） |
 | 2 | UID | `YYYYMMDDTHHMMSS-<4位hex>@workbench.local`，如 `20260911T173000-a7f3@workbench.local`；时间用 Asia/Shanghai 本地钟面，4 位 hex 用 `secrets.token_hex(2)` |
-| 3 | 写入安全 | ① 原子写：临时文件 `calendar.ics.tmp` → flush+`os.fsync` → `os.replace()` 原子替换；② 写前备份：旧文件复制到 `data/users/<user>/.backup/calendar-<UTC时间戳>.ics`，每用户滚动保留最近 **10 份**，超量删最旧；③ **写后回读**：新文件立即用 `Calendar.from_ical()` 重新解析，解析失败=文件损坏，恢复备份并返回 500（回读只验证文件合法性；"改动是否只动了该动的"语义正确性靠 §3 的往返 diff 测试保证）；④ 备份目录是数据目录内部实现，API 永不读取/展示它 |
+| 3 | 写入安全 | ① 原子写：临时文件 `calendar.ics.tmp` → flush+`os.fsync` → `os.replace()` 原子替换；② 写前备份：旧文件复制到 `<数据根>/.backup/calendar-<UTC时间戳>.ics`（原 `data/users/<user>/.backup/`），滚动保留最近 **10 份**，超量删最旧；③ **写后回读**：新文件立即用 `Calendar.from_ical()` 重新解析，解析失败=文件损坏，恢复备份并返回 500（回读只验证文件合法性；"改动是否只动了该动的"语义正确性靠 §3 的往返 diff 测试保证）；④ 备份目录是数据目录内部实现，API 永不读取/展示它 |
 | 4 | 时间输入 | 全量时间：日期时间选择器，DUE 可精确到分钟；全天事项用 `VALUE=DATE`；写回统一 `TZID=Asia/Shanghai` |
 | 5 | 快速记录（待办） | 输入框 + **重要/紧急两个 toggle 按钮**（默认都 FALSE），回车即创建为未排期待办。**不做文本符号解析**（无 `!`/`?`/`#tag` 魔法语法）；分类标签 M2 暂不在快速记录里输入 |
 | 6 | 快速记录（备忘） | 输入标题回车 → 创建 md（frontmatter 含 id/tags:[]/related:[]/created）→ 打开正文编辑 |
@@ -37,6 +37,12 @@
 
 所有写接口：JSON 请求/响应；`user` 查询参数沿用 M1（缺省 me，example 允许写但 UI 标"示例数据"）。
 响应统一信封：`{"ok": true, "data": <对象或列表>}`；错误：HTTP 4xx/5xx + `{"detail": "中文错误信息"}`。
+
+> 〔修订 2026-12-09〕移除 `user` 查询参数与 example 用户：所有接口固定读写数据根，
+> 样例只来自 `data-samples/`；旧客户端携带 `?user=` 时由 FastAPI 静默忽略。
+> 〔修订 2026-12-09〕进一步移除 `users/me` 两级目录：数据根（默认 `data/`，
+> `WORKBENCH_DATA` 可指向任意目录）直接包含 `calendar.ics` / `memos/` / `notes/` / `timeline/`。
+> 以上为历史原文。
 **写操作成功后返回受影响对象的完整最新视图**（GET 单条同构），前端直接替换 store 数据。
 
 ### 2.1 待办
@@ -82,6 +88,7 @@ dtend 语义：API 的 `dtend` **恒为 RFC 5545 排他语义**（GET/POST 对�
 ### 2.3 备忘（T1 起全链路命名 memos）
 
 物理目录 `data/users/<user>/memos/`，图片资产 `memos/assets/`，frontmatter id 前缀 `memo-`。
+〔修订 2026-12-09〕已移除 `users/<user>` 两级：备忘目录为数据根下的 `memos/`（默认 `data/memos/`）。
 `/api/notes` 命名空间自 T3（#4，ADR-0001）起由新「笔记」模块正式启用（真实文件夹 + CRUD + 资产），T1 时期的 404 下线闸门与 `test_old_notes_routes_return_404` 已随之撤销；备忘只走 `/api/memos`，两模块物理隔离。
 
 > **T1/T2 迁移状态（跟踪票 #2/#3，均已完成）**：T1 改代码链路与 git 跟踪的

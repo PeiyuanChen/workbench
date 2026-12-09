@@ -9,14 +9,12 @@
 import { computed, onMounted, ref } from "vue";
 import BaseModal from "./BaseModal.vue";
 import { useEventsStore } from "../stores/events";
-import { useUiStore } from "../stores/ui";
 import type { EventDetail } from "../types";
 
 const props = defineProps<{ uid?: string; initialDate?: string }>();
 const emit = defineEmits<{ close: [] }>();
 
 const ev = useEventsStore();
-const ui = useUiStore();
 
 const isEdit = computed(() => Boolean(props.uid));
 const detail = ref<EventDetail | null>(null);
@@ -44,7 +42,7 @@ function addDays(dateStr: string, n: number): string {
 onMounted(async () => {
   if (props.uid) {
     try {
-      const e = await ev.fetchOne(props.uid, ui.user);
+      const e = await ev.fetchOne(props.uid);
       detail.value = e;
       summary.value = e.summary;
       allDay.value = e.all_day;
@@ -111,8 +109,8 @@ async function save() {
       description: description.value,
       ...times,
     };
-    if (isEdit.value && props.uid) await ev.patch(props.uid, payload, ui.user);
-    else await ev.create(payload, ui.user);
+    if (isEdit.value && props.uid) await ev.patch(props.uid, payload);
+    else await ev.create(payload);
     emit("close");
   } catch (e) {
     formError.value = e instanceof Error ? e.message : String(e);
@@ -131,7 +129,7 @@ async function doDelete() {
   busy.value = true;
   formError.value = "";
   try {
-    await ev.remove(props.uid, ui.user);
+    await ev.remove(props.uid);
     emit("close");
   } catch (e) {
     formError.value = e instanceof Error ? e.message : String(e);
@@ -190,7 +188,6 @@ async function doDelete() {
       </div>
 
       <div v-if="formError" class="qa-error">{{ formError }}</div>
-      <div v-if="ui.user === 'example'" class="qa-example-hint">正在写入示例数据（data/users/example/）</div>
     </form>
 
     <template #foot>

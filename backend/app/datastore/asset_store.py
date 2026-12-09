@@ -1,4 +1,4 @@
-"""Markdown 集合图片资产存取（data/users/{user}/<集合目录>/assets/）。
+"""Markdown 集合图片资产存取（<数据根>/<集合目录>/assets/）。
 
 T1 起按 MarkdownCollection 配置决定落盘位置（备忘 memos/assets，
 未来笔记 notes/assets），与 md_store 同一套参数化内核。

@@ -23,31 +23,30 @@ router = APIRouter(prefix="/api/events", tags=["events"])
 @router.get("")
 def list_events(
     month: str = Query(..., pattern=r"^\d{4}-(0[1-9]|1[0-2])$", description="格式 YYYY-MM"),
-    user: str | None = None,
 ) -> dict:
     year, mon = (int(x) for x in month.split("-"))
-    cal = ics_store.read_calendar(data_root(user))
+    cal = ics_store.read_calendar(data_root())
     items = calendar_service.month_items(cal["events"], cal["todos"], year, mon)
     return {"month": month, "items": items}
 
 
 @router.get("/{uid}")
-def get_event(uid: str, user: str | None = None) -> dict:
-    return event_write.get_event(data_root(user), uid)
+def get_event(uid: str) -> dict:
+    return event_write.get_event(data_root(), uid)
 
 
 @router.post("")
-def create_event(payload: EventCreate, user: str | None = None) -> dict:
-    event = event_write.create_event(data_root(user), payload.model_dump())
+def create_event(payload: EventCreate) -> dict:
+    event = event_write.create_event(data_root(), payload.model_dump())
     return {"ok": True, "data": event}
 
 
 @router.patch("/{uid}")
-def patch_event(uid: str, payload: EventPatch, user: str | None = None) -> dict:
-    event = event_write.update_event(data_root(user), uid, payload.model_dump(exclude_unset=True))
+def patch_event(uid: str, payload: EventPatch) -> dict:
+    event = event_write.update_event(data_root(), uid, payload.model_dump(exclude_unset=True))
     return {"ok": True, "data": event}
 
 
 @router.delete("/{uid}")
-def delete_event(uid: str, user: str | None = None) -> dict:
-    return {"ok": True, "data": event_write.delete_event(data_root(user), uid)}
+def delete_event(uid: str) -> dict:
+    return {"ok": True, "data": event_write.delete_event(data_root(), uid)}

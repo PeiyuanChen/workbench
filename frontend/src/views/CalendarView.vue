@@ -4,15 +4,13 @@
 // - ● 普通事件点击 → EventForm 编辑；
 // - ⚑ 截止 / ▸▣ 执行块点击 → 打开对应待办的编辑面板（它们本质是待办的视图投影）；
 // - 日历页无快速记录框（frontend/CLAUDE.md 界面基准）。
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, onMounted, ref } from "vue";
 import EventForm from "../components/EventForm.vue";
 import TodoEditPanel from "../components/TodoEditPanel.vue";
 import { useEventsStore } from "../stores/events";
-import { useUiStore } from "../stores/ui";
 import type { CalendarItem } from "../types";
 
 const ev = useEventsStore();
-const ui = useUiStore();
 
 // 弹层状态：新建（预填日期）/ 编辑事件 / 编辑待办（⚑▸▣ 点击）
 const creatingDate = ref<string | null>(null);
@@ -22,9 +20,8 @@ const editingTodoUid = ref<string | null>(null);
 // Bug B 修复：去掉 `!ev.items.length` 守卫——Pinia store 单例让旧快照跨路由存活，
 // "有数据"不等于"数据新鲜"。聚合 GET 很轻（本地文件读），每次挂载无条件重拉。
 onMounted(() => {
-  ev.load(ui.user);
+  ev.load();
 });
-watch(() => ui.user, () => ev.load(ui.user));
 
 function pad(n: number) {
   return String(n).padStart(2, "0");
@@ -60,11 +57,11 @@ function isMultiday(it: CalendarItem): boolean {
 }
 function prev() {
   ev.shift(-1);
-  ev.load(ui.user);
+  ev.load();
 }
 function next() {
   ev.shift(1);
-  ev.load(ui.user);
+  ev.load();
 }
 
 /** 日期格空白点击：新建事件（预填该日） */
@@ -147,5 +144,5 @@ function onItemClick(it: CalendarItem) {
   <EventForm v-else-if="editingEventUid" :uid="editingEventUid" @close="editingEventUid = null" />
   <TodoEditPanel v-if="editingTodoUid" :uid="editingTodoUid"
     @close="editingTodoUid = null"
-    @changed="ev.load(ui.user)" />
+    @changed="ev.load()" />
 </template>

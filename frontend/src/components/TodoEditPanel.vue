@@ -8,14 +8,12 @@
 import { computed, onMounted, ref, watch } from "vue";
 import BaseModal from "./BaseModal.vue";
 import { useTodosStore } from "../stores/todos";
-import { useUiStore } from "../stores/ui";
 import type { Todo, TodoPatch } from "../types";
 
 const props = defineProps<{ uid: string }>();
 const emit = defineEmits<{ close: []; changed: [] }>();
 
 const todos = useTodosStore();
-const ui = useUiStore();
 
 const node = ref<Todo | null>(null);
 const loadError = ref("");
@@ -44,7 +42,7 @@ function toInput(iso: string | null, isAllDay: boolean): string {
 
 onMounted(async () => {
   try {
-    const n = await todos.fetchOne(props.uid, ui.user);
+    const n = await todos.fetchOne(props.uid);
     node.value = n;
     summary.value = n.summary;
     description.value = n.description ?? "";
@@ -104,7 +102,7 @@ async function refreshSelf(updated: Todo) {
     return;
   }
   const me = updated.children?.find((c) => c.uid === props.uid);
-  node.value = me ?? (await todos.fetchOne(props.uid, ui.user));
+  node.value = me ?? (await todos.fetchOne(props.uid));
 }
 
 async function save() {
@@ -136,7 +134,7 @@ async function save() {
       duration_minutes: dtstart.value ? dur : null,
       parent_uid: parentUid.value || null,
     };
-    await refreshSelf(await todos.patch(node.value.uid, patch, ui.user));
+    await refreshSelf(await todos.patch(node.value.uid, patch));
     // 表单态与落盘对齐（时间值以后端归一结果为准）
     if (node.value) {
       due.value = toInput(node.value.due, node.value.all_day);
@@ -157,7 +155,7 @@ async function doAction(action: "complete" | "reopen" | "abandon") {
   busy.value = true;
   actionError.value = "";
   try {
-    await refreshSelf(await todos.act(node.value.uid, action, ui.user));
+    await refreshSelf(await todos.act(node.value.uid, action));
     emit("changed");
     emit("close");
   } catch (e) {
@@ -177,7 +175,7 @@ async function doDelete() {
   busy.value = true;
   actionError.value = "";
   try {
-    await todos.remove(node.value.uid, ui.user);
+    await todos.remove(node.value.uid);
     emit("changed");
     emit("close");
   } catch (e) {
