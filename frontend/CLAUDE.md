@@ -40,9 +40,25 @@
 - `useAutoSave` 是会话内部实现，视图不再直接 import；单飞语义（后端 tmp 文件名
   确定性）必须保留。
 
+## 全局检索（Search）
+
+- 入口：侧栏「检索」+ `Ctrl+K`（`App.vue` 最小全局 keydown；面板 Esc 关闭复用
+  `BaseModal.vue` 的监听）。
+- 组成：`components/SearchPanel.vue`（弹层、scope 切换、分组结果与高亮）、
+  `composables/useSearch.ts`（250 ms 防抖 + 请求序号丢弃过期响应，**无 store、无缓存**，
+  面板关闭即卸载）、`lib/search.ts`（纯展示逻辑：高亮切片、分组顺序、字段文案）。
+- 后端 `GET /api/search` 是 **B1 按需全量扫描（ADR-0003）**：不建索引、不缓存、不落盘，
+  结果必须与磁盘实时一致。**禁止**为检索引入客户端或服务端索引/搜索库。
+- 结果为摘要级（snippet），点击跳转：待办 `?focus=<uid>`，备忘/笔记 `?open=<id>`；
+  跳转前由视图侧落盘未保存内容（`useDocSession` 负责）。
+- 匹配语义：大小写不敏感子串（`page`/`cache` 均命中 `pagecache`）；待办检索含
+  已完成/已放弃状态（检索 ≠ 列表视图）。
+- 静态原型 `prototype/index.html` 早于本功能，未包含检索面板；视觉基准以
+  `SearchPanel.vue` + `app.css` 的 `.search-*` 为准。
+
 ## 界面基准（见 prototype/index.html）
 
-- 左侧导航：四象限 / 待办 / 日历 / 时间线 / 备忘 / 笔记（#5 起六视图；📓笔记紧邻 📝备忘，不走 QuickAdd）。
+- 左侧导航：检索（Ctrl+K 弹层，非视图）/ 四象限 / 待办 / 日历 / 时间线 / 备忘 / 笔记（#5 起六视图；📓笔记紧邻 📝备忘，不走 QuickAdd）。
 - 备忘与笔记共用 `components/MarkdownEditor.vue`（三模式：纯编辑/分屏/纯预览，模式仅组件本地态）；资产 URL 改写基址按模块参数化（`/api/memos/assets`、`/api/notes/assets`）。
 - Markdown 渲染内核统一在 `lib/markdown.ts`（预览与 HTML 导出共用，改渲染规则只改这一处）；笔记/备忘详情可「导出 HTML」为单文件、图片 base64 内嵌（`lib/exportHtml.ts`）。导出页样式是 `app.css` 中 `.md-body` 的副本（导出页独立打开无法继承全局样式），改 `.md-body` 视觉时须同步 `exportHtml.ts` 顶部 `EXPORT_CSS`。
 - 四象限 2×2：红=重要紧急、蓝=重要不紧急、橙=紧急不重要、灰=都不；卡片显示标签、截止/时间块、未排期标记、子任务进度。

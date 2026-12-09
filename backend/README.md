@@ -42,7 +42,8 @@ uv run pytest        # 或 .venv 下：python -m pytest
 ```
 
 覆盖：`.ics`/`.md` 读写往返不丢字段、中文折行、象限归位、父子进度、跨月裁剪、
-API、原子写与备份、状态机、备忘/笔记集合内核隔离、旧路由 404。
+API、原子写与备份、状态机、备忘/笔记集合内核隔离、旧路由 404、全局检索
+（子串/大小写/scope/snippet/空查询 422）。
 
 ## HTTP API 参考
 
@@ -133,3 +134,26 @@ query，不进 URL path（规避 `%2F` 歧义）。
 
 M3 起增加 `POST /api/timeline/generate?range=YYYY-MM`（LLM 按固定模板生成并
 落盘为 timeline Markdown，可重新生成、可手改），当前版本不接外部模型。
+
+### 全局检索 `/api/search`
+
+B1 按需全量扫描（ADR-0003）：每次请求现读 `calendar.ics` + `memos/**/*.md` +
+`notes/**/*.md`，**不建索引、不缓存、不落盘**，与磁盘实时一致；大小写不敏感子串匹配。
+
+| 方法 | 端点 | 说明 |
+| --- | --- | --- |
+| GET | `/api/search?q=关键词` | 跨待办/备忘/笔记检索，返回 `{count, items}` |
+
+查询参数：
+
+| 参数 | 取值 | 说明 |
+| --- | --- | --- |
+| `q` | 非空字符串 | 关键词；空白 → 422 |
+| `scope` | `all`（默认）/ `todos` / `memos` / `notes` | 检索范围；非法值 → 422 |
+| `limit` | 1–200，默认 50 | 最多返回条数 |
+| `user` | 目录名 | 数据目录用户 |
+
+命中项字段：`type`（`todo`/`memo`/`note`）、`id`、`title`、`snippet`（首个命中点
+±40 字）、`date`、`folder?`（仅笔记）、`status?`（仅待办）、`matched_fields`
+（`summary`/`description`/`categories`/`title`/`content`/`tags`）。
+排序：标题命中优先 → 命中次数 → 日期倒序；待办默认搜全部状态（含已完成/已放弃）。

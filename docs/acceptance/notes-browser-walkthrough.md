@@ -109,6 +109,11 @@
 > 路由全量清单（审计时实测）：health、todos（含 complete/reopen/abandon）、events、
 > memos、memos assets、notes（含 folders）、notes assets、timeline 只读，共 8 组。
 
+> **2026-12-08 更新**：全局检索已由 issue #7（PR #7）落地——B1 按需全量扫描、零索引
+> （ADR-0003）。上表「全文搜索/本地索引 → 未引入」是 2026-11-08 T5 时点的审计记录，
+> 保留作历史；当前检索是**子串匹配视图**而非全文索引，最新验收命令见根 `CLAUDE.md`
+> 「全局检索验收」。
+
 ## H. 自动化证据索引（与本清单配套）
 
 | 证据 | 命令 | 期望 |

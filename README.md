@@ -32,6 +32,8 @@ views:
 - **Timeline** — monthly reviews (LLM-generated starting from M3)
 - **Memos** — Markdown memo list plus detail view
 - **Notes** — a real folder tree with Markdown notes, sharing the same editing core as memos
+- **Global search** — `Ctrl+K` keyword search across todos, memos and notes; each query rescans
+  the plain-text files (no index, always in sync with what is on disk)
 
 ## Screenshots
 
@@ -62,7 +64,8 @@ edit `calendar.ics` directly in a text editor, refresh the page, and the change
 is live.
 
 Current status: **M2 (writable)** — the backend reads and writes `.ics` / `.md`
-files, and the frontend supports quick capture and editing.
+files, the frontend supports quick capture and editing, and global search
+(`Ctrl+K`) scans the files on demand (zero index; see ADR-0003).
 
 ## Directory layout
 
@@ -159,7 +162,8 @@ not duplicated here, to keep a single source of truth.
 ```bash
 # Backend unit/integration tests: read/write round-trips, Chinese line folding,
 # quadrant placement, parent/child progress, cross-month trimming, API coverage,
-# atomic writes, the state machine, collection-kernel isolation, legacy-route 404s
+# atomic writes, the state machine, collection-kernel isolation, legacy-route 404s,
+# global search (substring/case/scope/snippet/empty-query)
 cd backend && uv run pytest        # or: python -m pytest inside .venv
 
 # Data-contract validation (field legality, unique UIDs, complete frontmatter)
