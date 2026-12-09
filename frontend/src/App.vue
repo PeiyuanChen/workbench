@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import QuickAdd from "./components/QuickAdd.vue";
 import AppIcon from "./components/AppIcon.vue";
+import SearchPanel from "./components/SearchPanel.vue";
 import { useUiStore } from "./stores/ui";
 import { useTodosStore } from "./stores/todos";
 import { useEventsStore } from "./stores/events";
@@ -44,6 +45,19 @@ function reloadAll() {
 
 // 切换数据目录（me ↔ example）时全量刷新
 watch(() => ui.user, reloadAll);
+
+// 全局检索：Ctrl+K / Cmd+K 唤起（面板内 Esc 关闭由 BaseModal 处理）
+const searchOpen = ref(false);
+
+function onGlobalKey(e: KeyboardEvent) {
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "k") {
+    e.preventDefault();
+    searchOpen.value = true;
+  }
+}
+
+onMounted(() => window.addEventListener("keydown", onGlobalKey));
+onBeforeUnmount(() => window.removeEventListener("keydown", onGlobalKey));
 </script>
 
 <template>
@@ -78,6 +92,16 @@ watch(() => ui.user, reloadAll);
           </button>
         </div>
       </div>
+      <button
+        type="button"
+        class="search-entry"
+        aria-keyshortcuts="Control+K"
+        title="全局检索（Ctrl+K）"
+        @click="searchOpen = true"
+      >
+        <span class="ico"><AppIcon name="search" /></span> 检索
+        <kbd>Ctrl K</kbd>
+      </button>
       <nav class="nav">
         <router-link v-for="n in navItems" :key="n.to" :to="n.to">
           <span class="ico"><AppIcon :name="n.icon" /></span> {{ n.label }}
@@ -102,5 +126,7 @@ watch(() => ui.user, reloadAll);
         <router-view />
       </div>
     </main>
+
+    <SearchPanel v-if="searchOpen" @close="searchOpen = false" />
   </div>
 </template>

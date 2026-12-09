@@ -4,6 +4,7 @@
 // useDocSession（DocSession）；本视图只留列表渲染、viewMode 的 localStorage
 // 记忆与用户切换加载。
 import { onMounted, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import { useMemosStore } from "../stores/memos";
 import { useUiStore } from "../stores/ui";
 import { useDocSession } from "../composables/useDocSession";
@@ -12,8 +13,21 @@ import MarkdownEditor from "../components/MarkdownEditor.vue";
 
 const memos = useMemosStore();
 const ui = useUiStore();
+const route = useRoute();
+const router = useRouter();
 // 一行接上文档编辑会话；模板绑 s.*（reactive 返回面，ref 自动解包）
 const s = useDocSession(MEMOS);
+
+// 全局检索跳转：/memos?open=<id> → 有未保存草稿先落盘，再打开详情；处理后清掉 query
+watch(
+  () => route.query.open,
+  async (id) => {
+    if (route.name !== "memos" || typeof id !== "string" || !id) return;
+    await s.openOther(id);
+    await router.replace({ query: { ...route.query, open: undefined } });
+  },
+  { immediate: true },
+);
 
 // 列表视图方式：列表（纵向文档索引）/ 网格（n×n 缩略索引）。
 // 仅本组件本地态 + localStorage 记忆；不涉及数据，也不额外请求。

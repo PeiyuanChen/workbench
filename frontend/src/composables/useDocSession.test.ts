@@ -186,6 +186,8 @@ describe("脏基线与 folder 延迟提交", () => {
     await s.save();
     expect(store.update).toHaveBeenCalledTimes(2);
     expect(store.update.mock.calls[1][1]).toMatchObject({ folder: "读书" });
+    expect(store.current).not.toBeNull(); // 显式保存不再返回列表
+    expect(s.isDirty(true)).toBe(false);
   });
 
   it("发送前捕获快照：在途期间的新输入仍算脏，路由离开会再次落盘", async () => {
@@ -236,16 +238,17 @@ describe("保存 / 返回 / 路由离开三件套", () => {
     release();
     await saveP;
     expect(store.update).toHaveBeenCalledTimes(1); // 不重复提交
-    expect(store.current).toBeNull(); // 保存完成即返回列表
+    expect(store.current).not.toBeNull(); // 保存完成仍留在详情
   });
 
-  it("save：显式保存成功后返回列表", async () => {
+  it("save：显式保存成功后留在详情且回到干净状态", async () => {
     const store = makeStore<Memo, MemoCreate, MemoUpdate>(makeMemo());
     const { s } = mountSession(MEMOS, store);
     s.draft.content = "新正文";
     await s.save();
     expect(store.update).toHaveBeenCalledTimes(1);
-    expect(store.current).toBeNull();
+    expect(store.current).not.toBeNull();
+    expect(s.isDirty(true)).toBe(false);
   });
 
   it("leaveToList：标题为空时由 confirm 决定放弃还是留下", async () => {

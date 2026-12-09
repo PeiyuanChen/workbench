@@ -105,6 +105,27 @@ M3：`POST /api/timeline/generate?range=2026-03`（LLM 基于该范围待办+事
   浏览器人工走查清单（五视图导航、备忘零回退、笔记三模式、文件夹与窄屏）见
   `docs/acceptance/notes-browser-walkthrough.md`，人工项由用户自查并记录。
 
+## 全局检索验收（B1：按需全量扫描，零索引）
+
+- 实现：`GET /api/search?q=&scope=all|todos|memos|notes&limit=50&user=`；
+  每次请求现读 `data/` 下 `.ics`/`.md`，不建索引、不缓存、不引入数据库；
+  大小写不敏感子串匹配，默认搜全部状态（含已完成/已放弃待办）。
+- 入口：侧栏「检索」+ `Ctrl+K`（全局面板），结果分 待办/备忘/笔记，点击跳转并打开详情。
+- 验收命令（后端启动后，git-bash 仓库根；Windows 编码对策同 M2）：
+  ```bash
+  export PYTHONUTF8=1
+  curl -s "http://127.0.0.1:8000/api/search?q=pagecache&user=me" | python -c "
+  import sys, json
+  d = json.load(sys.stdin)
+  assert d['count'] >= 1, f'pagecache 应命中真实笔记: {d}'
+  assert d['items'][0]['type'] == 'note'
+  print(f'[检索 OK] count={d[\"count\"]}, 首条={d[\"items\"][0][\"title\"]}')
+  "
+  ```
+  期望：退出码 0，输出 `[检索 OK] count=…, 首条=…`（2026-12-08 真实数据实测 count=1）。
+- 语义复核：`q=架构` 同时命中待办与文档；`q=page` 与 `q=cache` 命中同一篇 `pagecache`
+  （子串而非分词）。自动化：`backend/tests/test_search.py` + `frontend/src/lib/search.test.ts`。
+
 ## 多用户扩展预留（现在单用户，但别埋雷）
 
 - 不写登录/权限；但所有数据路径走 `core.data_root()`，目录用 `data/users/me/...` 起步。

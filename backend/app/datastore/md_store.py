@@ -38,21 +38,23 @@ EXCERPT_MAX = 80
 class MarkdownCollection:
     """一类 Markdown 文档集合的存储配置。
 
-    - dir_name：用户数据根下的物理目录名（备忘 "memos"，未来笔记 "notes"）。
-    - id_prefix：frontmatter id 前缀（备忘 "memo"，未来笔记 "note"）。
+    - dir_name：用户数据根下的物理目录名（备忘 "memos"，笔记 "notes"）。
+    - id_prefix：frontmatter id 前缀（备忘 "memo"，笔记 "note"）。
     - assets_dirname：图片资产子目录名（当前恒为 "assets"，预留参数化）。
+    - recursive：是否递归子目录（笔记支持真实文件夹为 True；备忘平铺为 False）。
     """
 
     dir_name: str
     id_prefix: str
     assets_dirname: str = "assets"
+    recursive: bool = False
 
 
 # 备忘集合（平铺，无文件夹）
 MEMOS = MarkdownCollection(dir_name="memos", id_prefix="memo")
 
 # 笔记集合（T3：支持真实子目录分类，见 ADR 0001/0002）
-NOTES = MarkdownCollection(dir_name="notes", id_prefix="note")
+NOTES = MarkdownCollection(dir_name="notes", id_prefix="note", recursive=True)
 
 # 文件夹保留名（集合内部目录，禁止用户占用，ADR-0002）
 RESERVED_FOLDER_NAMES = frozenset({BACKUP_DIRNAME, "assets"})
@@ -106,8 +108,11 @@ def collection_dir(base_dir: Path, collection: MarkdownCollection) -> Path:
     return Path(base_dir) / collection.dir_name
 
 
-def _parse_doc(path: Path) -> dict | None:
-    """解析单篇文档 → 领域 dict；文件名非法或解析失败返回 None（跳过）。"""
+def _parse_doc(path: Path, include_content: bool = False) -> dict | None:
+    """解析单篇文档 → 领域 dict；文件名非法或解析失败返回 None（跳过）。
+
+    include_content=True 时附带正文（供检索等只读派生视图使用，列表接口仍不带正文）。
+    """
     m = _FILENAME_RE.match(path.name)
     date_str = m.group(1) if m else None
     title_from_name = m.group(2) if m else path.stem
@@ -118,7 +123,7 @@ def _parse_doc(path: Path) -> dict | None:
     meta = dict(post.metadata)
     body = post.content.strip()
     h1 = _H1_RE.search(body)
-    return {
+    doc = {
         "id": str(meta.get("id") or path.stem),
         "title": h1.group(1).strip() if h1 else title_from_name,
         "date": date_str,
@@ -128,6 +133,9 @@ def _parse_doc(path: Path) -> dict | None:
         "excerpt": _excerpt(body),
         "filename": path.name,
     }
+    if include_content:
+        doc["content"] = body
+    return doc
 
 
 def list_markdown(base_dir: Path, collection: MarkdownCollection) -> list[dict]:
@@ -409,6 +417,17 @@ def _iter_note_files(base_dir: Path, collection: MarkdownCollection):
         yield p
 
 
+def _iter_collection_files(base_dir: Path, collection: MarkdownCollection):
+    """按集合配置枚举 .md：笔记递归（排除保留名子树），备忘只取根层。"""
+    coll = collection_dir(base_dir, collection)
+    if not coll.exists():
+        return
+    if collection.recursive:
+        yield from _iter_note_files(base_dir, collection)
+        return
+    yield from coll.glob("*.md")
+
+
 def list_notes(base_dir: Path, collection: MarkdownCollection) -> list[dict]:
     """递归列举笔记（摘要形状，附 folder 字段；根层 folder 为空串）。
 
@@ -424,6 +443,22 @@ def list_notes(base_dir: Path, collection: MarkdownCollection) -> list[dict]:
         docs.append(doc)
     docs.sort(key=lambda d: (d["date"] or "", d["title"]), reverse=True)
     return docs
+
+
+def iter_documents(base_dir: Path, collection: MarkdownCollection):
+    """只读遍历集合全部文档（含正文与 folder），供检索等派生视图使用。
+
+    - 与 list_notes 同口径：递归枚举、坏文件跳过、保留名子树（.backup/assets）整体排除；
+    - 备忘无子目录，folder 恒为空串；笔记为相对集合根目录的斜杠路径；
+    - 不缓存、不写盘，调用方每次查询即读盘，天然反映外部编辑。
+    """
+    coll = collection_dir(base_dir, collection)
+    for p in _iter_collection_files(base_dir, collection):
+        doc = _parse_doc(p, include_content=True)
+        if doc is None:
+            continue
+        doc["folder"] = "/".join(p.relative_to(coll).parts[:-1])
+        yield doc
 
 
 def find_note_path(base_dir: Path, collection: MarkdownCollection, doc_id: str) -> Path | None:

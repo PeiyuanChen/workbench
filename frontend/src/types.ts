@@ -110,6 +110,34 @@ export interface NotesResp {
   items: Note[];
 }
 
+// ---------------------------------------------------------------- 全局检索（B1，零索引）
+
+export type SearchScope = "all" | "todos" | "memos" | "notes";
+export type SearchHitType = "todo" | "memo" | "note";
+
+/** GET /api/search 的单条命中：摘要级字段，不含正文 */
+export interface SearchHit {
+  type: SearchHitType;
+  /** todo=uid；memo/note=文档 id */
+  id: string;
+  title: string;
+  /** 首个命中点 ±40 字片段 */
+  snippet: string;
+  /** 待办取 DUE/DTSTART/CREATED 日期；文档取文件名日期 */
+  date: string;
+  /** 仅笔记有：所属文件夹相对路径（根层为空串） */
+  folder?: string;
+  /** 仅待办有：VTODO STATUS（检索含归档项） */
+  status?: string;
+  /** 命中字段名：summary/description/categories/title/content/tags */
+  matched_fields: string[];
+}
+
+export interface SearchResp {
+  count: number;
+  items: SearchHit[];
+}
+
 /** POST /api/notes：folder 可选，须指向已存在文件夹（默认根层） */
 export interface NoteCreate {
   title: string;

@@ -4,7 +4,7 @@
 // - hydration 守卫（hydratedId）：open() 已设 current、回填尚未发生的窗口不许写；
 // - 规范化快照 / 脏基线（发送前捕获，避免服务端归一化导致「永远脏」）；
 // - 自动保存（useAutoSave 降为内部实现）+ 单飞 + 空闲不写；
-// - 显式保存 / 返回列表 / 路由离开三件套（守卫在此注册），window.confirm 内化；
+// - 显式保存（留在详情）/ 返回列表 / 路由离开三件套（守卫在此注册），window.confirm 内化；
 // - 两段式删除 + 写删竞态守卫（保存/删除在途不删）；
 // - 导出 HTML（所见即所得，含未保存修改；不写 data/）；
 // - 图片上传（folders 模块自动归属当前草稿文件夹）。
@@ -187,10 +187,30 @@ export function useDocSession<
     });
   }
 
-  /** 显式保存 = 提交全部字段（含 folder）并返回列表；单飞由 flush 保证 */
+  /**
+   * 由全局检索等外部入口切换文档：当前有未保存内容先落盘，成功后再打开。
+   * 与「返回列表」同口径（空标题需确认），避免跨视图/同视图跳转丢草稿。
+   */
+  async function openOther(id: string): Promise<boolean> {
+    if (store.current?.id === id) return true;
+    if (store.current) {
+      if (!draft.title.trim()) {
+        if (isDirty(true) && !window.confirm("标题为空，修改不会保存，仍要打开检索结果？")) {
+          return false;
+        }
+        store.close();
+      } else if (!(await auto.flush(true, true))) {
+        return false;
+      }
+    }
+    open(id);
+    return true;
+  }
+
+  /** 显式保存 = 提交全部字段（含 folder），成功后留在详情；单飞由 flush 保证 */
   async function save() {
     if (!store.current) return;
-    if (await auto.flush(true, true)) store.close();
+    await auto.flush(true, true);
   }
 
   /** 返回列表：有未保存内容先落盘，失败则留在详情并展示错误 */
@@ -287,6 +307,7 @@ export function useDocSession<
     exportError,
     // 动作 + 只读契约（isDirty 供测试与守卫语义对照）
     open,
+    openOther,
     save,
     leaveToList,
     doDelete,
