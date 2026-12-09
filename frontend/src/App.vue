@@ -47,9 +47,22 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onGlobalKey));
 
 <template>
   <div class="app">
-    <aside class="sidebar">
+    <aside id="app-sidebar" class="sidebar" :class="{ collapsed: ui.sidebarCollapsed }">
       <div class="brand">
-        我的工作台
+        <div class="brand-head">
+          <span class="brand-title">我的工作台</span>
+          <button
+            type="button"
+            class="sidebar-toggle"
+            :title="ui.sidebarCollapsed ? '展开侧栏' : '收起侧栏'"
+            :aria-label="ui.sidebarCollapsed ? '展开侧栏' : '收起侧栏'"
+            :aria-expanded="!ui.sidebarCollapsed"
+            aria-controls="app-sidebar"
+            @click="ui.toggleSidebar()"
+          >
+            <AppIcon :name="ui.sidebarCollapsed ? 'chevron-right' : 'chevron-left'" />
+          </button>
+        </div>
         <div class="theme-switch" role="group" aria-label="外观主题">
           <button
             type="button"
@@ -84,12 +97,17 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onGlobalKey));
         title="全局检索（Ctrl+K）"
         @click="searchOpen = true"
       >
-        <span class="ico"><AppIcon name="search" /></span> 检索
+        <span class="ico"><AppIcon name="search" /></span> <span class="label">检索</span>
         <kbd>Ctrl K</kbd>
       </button>
       <nav class="nav">
-        <router-link v-for="n in navItems" :key="n.to" :to="n.to">
-          <span class="ico"><AppIcon :name="n.icon" /></span> {{ n.label }}
+        <router-link
+          v-for="n in navItems"
+          :key="n.to"
+          :to="n.to"
+          :title="ui.sidebarCollapsed ? n.label : undefined"
+        >
+          <span class="ico"><AppIcon :name="n.icon" /></span> <span class="label">{{ n.label }}</span>
         </router-link>
       </nav>
     </aside>
