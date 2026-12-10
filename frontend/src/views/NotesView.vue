@@ -17,7 +17,7 @@ import MarkdownEditor from "../components/MarkdownEditor.vue";
 import type { EditorMode } from "../components/MarkdownEditor.vue";
 import { isInFolder, replaceFolderPrefix } from "../lib/folders";
 import { NOTES } from "../lib/modules";
-import { errMsg } from "../lib/format";
+import { errMsg, wordCountText } from "../lib/format";
 import type { FolderNode } from "../lib/folders";
 import type { NoteFolder } from "../types";
 
@@ -232,27 +232,33 @@ const editorDefaultMode: EditorMode = "edit";
       </div>
     </div>
     <input v-model="s.draft.title" class="note-title-input" type="text" maxlength="200" placeholder="标题" />
-    <div class="meta" style="margin-top: 8px; font-size: 11px; color: var(--muted)">
-      {{ notes.current.date }}
-      <span class="mono-path">{{ notes.current.filename || "根层" }}</span>
-      <span v-if="notes.current.folder" class="tag t-blue">{{ notes.current.folder }}</span>
-      <span v-else class="tag t-slate">根层散放</span>
-    </div>
-    <!-- 元信息行：所属文件夹在左、标签在右，同一行；窄屏自动换行 -->
-    <div class="note-tags-row note-meta-row">
+    <!-- 次信息行：左半 = 文件夹/标签控件（靠左），右半 = 日期与文件路径（靠右）；
+         两端各占一半宽度，窄屏上下堆叠 -->
+    <div class="note-submeta-row">
       <!-- 移动控件：换文件夹 = 保存时 PUT 带 folder，服务端只换目录并改写图片链接 -->
-      <div class="note-meta-field">
-        <label for="note-folder">所属文件夹</label>
-        <select id="note-folder" v-model="s.draft.folder" class="folder-select">
-          <option value="">（根层散放）</option>
-          <option v-for="f in flatTree" :key="f.path" :value="f.path">
-            {{ "　".repeat(f.depth - 1) }}{{ f.name }}
-          </option>
-        </select>
+      <div class="note-tags-row note-meta-row">
+        <div class="note-meta-field">
+          <label for="note-folder">所属文件夹</label>
+          <select id="note-folder" v-model="s.draft.folder" class="folder-select">
+            <option value="">（根层散放）</option>
+            <option v-for="f in flatTree" :key="f.path" :value="f.path">
+              {{ "　".repeat(f.depth - 1) }}{{ f.name }}
+            </option>
+          </select>
+        </div>
+        <div class="note-meta-field tags">
+          <label for="note-tags">标签（逗号分隔）</label>
+          <input id="note-tags" v-model="s.draft.tags" type="text" placeholder="如：k8s, 网络" />
+        </div>
       </div>
-      <div class="note-meta-field tags">
-        <label for="note-tags">标签（逗号分隔）</label>
-        <input id="note-tags" v-model="s.draft.tags" type="text" placeholder="如：k8s, 网络" />
+      <div class="meta">
+        {{ notes.current.date }}<span
+          class="meta-words"
+          title="已保存字数（含标题与代码块）"
+        > · {{ wordCountText(notes.current.words) }}</span>
+        <span class="mono-path">{{ notes.current.filename || "根层" }}</span>
+        <span v-if="notes.current.folder" class="tag t-blue">{{ notes.current.folder }}</span>
+        <span v-else class="tag t-slate">根层散放</span>
       </div>
     </div>
 
@@ -338,7 +344,7 @@ const editorDefaultMode: EditorMode = "edit";
           </h4>
           <p>{{ n.excerpt }}</p>
           <div class="meta">
-            {{ n.date }}<template v-for="t in n.tags" :key="t"> #{{ t }}</template>
+            {{ n.date }}<span class="meta-words"> · {{ wordCountText(n.words) }}</span><template v-for="t in n.tags" :key="t"> #{{ t }}</template>
           </div>
         </div>
       </div>

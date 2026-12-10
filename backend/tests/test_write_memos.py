@@ -119,6 +119,17 @@ def test_put_content_roundtrip(client: TestClient) -> None:
     assert d2["content"].count("# 草稿") == 1
 
 
+def test_put_response_word_count_refreshes(client: TestClient) -> None:
+    """保存后 PUT 响应与后续 GET/列表同步返回新字数（详情页据此刷新）。"""
+    m = _post(client, {"title": "字数", "content": "一 二"}).json()["data"]
+    assert m["words"] == 4  # 标题 2 + 一 1 + 二 1
+    d = _put(client, m["id"], {"title": "字数", "content": "三 四 五"}).json()["data"]
+    assert d["words"] == 5  # 标题 2 + 三/四/五 3
+    assert _get_one(client, m["id"]).json()["words"] == 5
+    listed = next(i for i in _list(client)["items"] if i["id"] == m["id"])
+    assert listed["words"] == 5
+
+
 def test_put_full_update_resets_missing_fields(client: TestClient) -> None:
     m = _post(client, {"title": "全量", "content": "x", "tags": ["旧标签"]}).json()["data"]
     d = _put(client, m["id"], {"title": "全量", "content": "x"}).json()["data"]

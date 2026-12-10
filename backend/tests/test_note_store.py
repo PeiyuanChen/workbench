@@ -166,6 +166,13 @@ def test_list_notes_recursive_with_folder_field(tmp_path: Path) -> None:
     assert all("content" not in d for d in docs)
 
 
+def test_list_notes_and_get_note_include_words(tmp_path: Path) -> None:
+    _write_note(tmp_path, "k8s/2026-11-01-字数.md", "n-w", "字数")
+    doc = md_store.list_notes(tmp_path, NOTES)[0]
+    assert doc["words"] == 4  # 标题「字数」2 + 正文「正文。」2
+    assert md_store.get_note(tmp_path, NOTES, "n-w")["words"] == 4
+
+
 def test_list_notes_excludes_reserved_subtrees(tmp_path: Path) -> None:
     _write_note(tmp_path, "2026-11-01-正规笔记.md", "n-ok", "正规笔记")
     backup = _notes_dir(tmp_path) / ".backup"

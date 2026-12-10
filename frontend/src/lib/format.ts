@@ -42,3 +42,9 @@ export function todayCN(now = new Date()): string {
 export function errMsg(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
+
+/** 字数展示：千分位 + " 字"（仅展示，不做业务计数） */
+export function wordCountText(n: number): string {
+  const v = Number.isFinite(n) ? Math.max(0, Math.trunc(n)) : 0;
+  return `${String(v).replace(/\B(?=(\d{3})+(?!\d))/g, ",")} 字`;
+}

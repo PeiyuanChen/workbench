@@ -46,6 +46,28 @@ def test_title_and_excerpt(tmp_path: Path) -> None:
     assert doc["excerpt"] == "第一段正文,作摘要。"
 
 
+def test_list_and_detail_include_word_count(tmp_path: Path) -> None:
+    _write_doc(tmp_path / MEMOS.dir_name, "2026-09-03-字数.md", "m-w",
+               "# 标题\n\n中文 abc")
+    listed = md_store.list_markdown(tmp_path, MEMOS)[0]
+    assert listed["words"] == 5  # 标题 2 + 中文 2 + abc 1
+    detail = md_store.get_markdown(tmp_path, MEMOS, "m-w")
+    assert detail["words"] == 5
+    # 派生字段不落盘：frontmatter 仍只有契约键
+    saved = frontmatter.load(tmp_path / MEMOS.dir_name / "2026-09-03-字数.md")
+    assert "words" not in saved.metadata
+
+
+def test_word_count_reflects_external_edit(tmp_path: Path) -> None:
+    _write_doc(tmp_path / MEMOS.dir_name, "2026-09-03-外部.md", "m-ext",
+               "# 一\n\n二")
+    assert md_store.list_markdown(tmp_path, MEMOS)[0]["words"] == 2
+    # 模拟 Obsidian / 记事本外部编辑：无缓存，下一次读取立即反映
+    _write_doc(tmp_path / MEMOS.dir_name, "2026-09-03-外部.md", "m-ext",
+               "# 一\n\n二 三")
+    assert md_store.list_markdown(tmp_path, MEMOS)[0]["words"] == 3
+
+
 def test_excerpt_skips_image_and_table_lines(tmp_path: Path) -> None:
     body = (
         "# 图文备忘\n\n"

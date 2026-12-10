@@ -69,6 +69,8 @@ export interface Memo {
   related: string[];
   created: string | null;
   excerpt: string;
+  /** 已保存正文的字数（读时派生；编辑未保存时不刷新） */
+  words: number;
   filename: string;
   content?: string; // 仅详情/写响应返回
 }
@@ -97,6 +99,8 @@ export interface Note {
   related: string[];
   created: string | null;
   excerpt: string;
+  /** 已保存正文的字数（读时派生；编辑未保存时不刷新） */
+  words: number;
   filename: string;
   /** 所属文件夹相对路径；根层散放为空串（不写进 md，仅由物理路径表达） */
   folder: string;

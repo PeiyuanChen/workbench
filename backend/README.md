@@ -125,6 +125,11 @@ query，不进 URL path（规避 `%2F` 歧义）。
 | POST | `/api/notes/assets` | 上传图片资产（磁盘名带文件夹扁平前缀，规则同备忘） |
 | GET | `/api/notes/assets/{name}` | 读取图片资产 |
 
+备忘与笔记的列表项和详情响应都含派生字段 `words`（字数）：汉字逐字计 1，
+连续拉丁字母/数字计 1 个词；标点、空白、Markdown 符号、链接/图片 URL 不计，
+H1 标题与代码块正文计入。该字段每次请求现算，不写入 frontmatter、不缓存；
+POST/PUT 的 `data` 同样返回最新值。
+
 ### 时间线 `/api/timeline`
 
 | 方法 | 端点 | 说明 |
