@@ -67,23 +67,91 @@ const uploading = ref(false);
 const uploadError = ref("");
 
 /**
- * 末行底部留白：浏览器保证光标可见只用「最小滚动」，光标停到末行时会把
- * 该行压在视口底边，.note-editor 的 padding-bottom 永远露不出来。
- * 光标在最后一行时主动滚到滚动极限，把底部内边距让出来；其余情况不干预，
- * 避免在文档中间输入时视图乱跳。
+ * 光标行底部留白：浏览器保证光标可见只用「最小滚动」，只让光标本身露出来，
+ * 正在编辑的这一行会被压在编辑区下边框上（中文输入法上屏、Ctrl+End/点选导航、
+ * 文档中部贴底编辑时尤其明显，末行下半截直接被裁掉）。
+ * 这里用隐藏镜像 div 复刻 textarea 排版，量出光标行的像素位置：距可视底边
+ * 不足两行时向下补足；只向下、从不向上，避免文档中间输入时视图乱跳。
+ * 底部内边距 3.8em 正好两行，所以末行时等价于原来的「滚到滚动极限」。
  */
+const BOTTOM_ROOM_LINES = 2;
+
+/** 输入法组词中不干预滚动，避免影响候选窗与光标 */
+let composing = false;
+
+/** 镜像测量：光标行顶部在滚动内容坐标中的位置（含 padding） */
+function caretLineTop(el: HTMLTextAreaElement): number {
+  const cs = getComputedStyle(el);
+  const mirror = document.createElement("div");
+  const props = [
+    "font-family", "font-size", "font-weight", "line-height", "letter-spacing",
+    "word-spacing", "text-indent", "white-space", "word-wrap", "overflow-wrap",
+    "tab-size", "padding-top", "padding-right", "padding-bottom", "padding-left",
+    "border-top-width", "border-right-width", "border-bottom-width",
+    "border-left-width", "box-sizing",
+  ];
+  mirror.style.position = "absolute";
+  mirror.style.visibility = "hidden";
+  mirror.style.top = "0";
+  mirror.style.left = "-9999px";
+  mirror.style.height = "auto";
+  for (const p of props) mirror.style.setProperty(p, cs.getPropertyValue(p));
+  mirror.style.width = `${el.clientWidth}px`; // 不含滚动条，与 textarea 换行宽度一致
+  mirror.textContent = el.value.slice(0, el.selectionStart);
+  const span = document.createElement("span");
+  span.textContent = el.value.slice(el.selectionStart) || ".";
+  mirror.appendChild(span);
+  document.body.appendChild(mirror);
+  const top = span.offsetTop;
+  mirror.remove();
+  return top;
+}
+
 function keepBottomRoom() {
   const el = editorRef.value;
-  if (!el) return;
-  // 光标之后还有换行 → 不在末行（软换行仍交给浏览器原生滚动）
-  if (el.value.indexOf("\n", el.selectionStart) !== -1) return;
-  el.scrollTop = el.scrollHeight;
+  if (!el || !el.offsetParent) return; // 预览态 textarea 隐藏，无排版可量
+  const cs = getComputedStyle(el);
+  const lineH = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.9;
+  const caretBottom = caretLineTop(el) + lineH;
+  const wanted = caretBottom + lineH * BOTTOM_ROOM_LINES;
+  const visibleBottom = el.scrollTop + el.clientHeight;
+  if (wanted > visibleBottom + 1) {
+    el.scrollTop += wanted - visibleBottom; // 浏览器自动夹到滚动极限
+  }
+}
+
+// 同一帧内多次触发（input + selectionchange + compositionend）只量一次
+let bottomRoomScheduled = false;
+function scheduleKeepBottomRoom() {
+  if (bottomRoomScheduled) return;
+  bottomRoomScheduled = true;
+  requestAnimationFrame(() => {
+    bottomRoomScheduled = false;
+    keepBottomRoom();
+  });
+}
+
+function onCompositionStart() {
+  composing = true;
+}
+
+function onCompositionEnd() {
+  composing = false;
+  // 上屏的 input 事件在 Chrome 里 isComposing=true 会被跳过，这里补一次
+  scheduleKeepBottomRoom();
+}
+
+/** 光标导航（Ctrl+End、点选、方向键）不产生 input 事件，selectionchange 兜底 */
+function onSelectionChange() {
+  const el = editorRef.value;
+  if (!el || composing || document.activeElement !== el) return;
+  scheduleKeepBottomRoom();
 }
 
 function onInput(e: Event) {
   emit("update:modelValue", (e.target as HTMLTextAreaElement).value);
-  // 输入法组词中不干预滚动，避免影响候选窗与光标
-  if (!(e as InputEvent).isComposing) keepBottomRoom();
+  // 输入法组词中不干预滚动；上屏后由 compositionend/selectionchange 补
+  if (!composing) scheduleKeepBottomRoom();
 }
 
 /**
@@ -120,7 +188,7 @@ function applyEdit(next: EditState) {
     if (!el) return;
     el.focus();
     el.setSelectionRange(next.selStart, next.selEnd);
-    keepBottomRoom();
+    scheduleKeepBottomRoom();
   });
 }
 
@@ -245,10 +313,11 @@ function onPreviewLoaded(e: Event) {
   }
 }
 
-// 切到分屏：两栏先对齐一次（预览可能停在上次的滚动位置）
+// 切模式：编辑区高度变化，先重算光标下方留白；切到分屏再对齐一次两栏
 watch(mode, async (m) => {
-  if (m !== "split") return;
   await nextTick();
+  scheduleKeepBottomRoom();
+  if (m !== "split") return;
   syncScroll(editorRef.value, previewRef.value);
 });
 
@@ -267,12 +336,17 @@ watch(
 let resizeObserver: ResizeObserver | null = null;
 onMounted(() => {
   resizeObserver = new ResizeObserver(() => {
+    scheduleKeepBottomRoom(); // 栏高变化后光标行可能又贴底
     if (mode.value === "split") syncScroll(editorRef.value, previewRef.value);
   });
   if (editorRef.value) resizeObserver.observe(editorRef.value);
   if (previewRef.value) resizeObserver.observe(previewRef.value);
+  document.addEventListener("selectionchange", onSelectionChange);
 });
-onBeforeUnmount(() => resizeObserver?.disconnect());
+onBeforeUnmount(() => {
+  resizeObserver?.disconnect();
+  document.removeEventListener("selectionchange", onSelectionChange);
+});
 </script>
 
 <template>
@@ -322,6 +396,9 @@ onBeforeUnmount(() => resizeObserver?.disconnect());
         :placeholder="placeholder"
         @input="onInput"
         @keydown="onKeydown"
+        @click="scheduleKeepBottomRoom"
+        @compositionstart="onCompositionStart"
+        @compositionend="onCompositionEnd"
         @paste="onPaste"
         @dragover.prevent
         @drop="onDrop"
