@@ -8,6 +8,7 @@ import { useRoute, useRouter } from "vue-router";
 import { useMemosStore } from "../stores/memos";
 import { useDocSession } from "../composables/useDocSession";
 import { MEMOS } from "../lib/modules";
+import { wordCountText } from "../lib/format";
 import MarkdownEditor from "../components/MarkdownEditor.vue";
 
 const memos = useMemosStore();
@@ -90,12 +91,19 @@ onMounted(() => {
       </div>
     </div>
     <input v-model="s.draft.title" class="note-title-input" type="text" maxlength="200" placeholder="标题" />
-    <div class="meta" style="margin-top: 8px; font-size: 11px; color: var(--muted)">
-      {{ memos.current.date }} <span class="mono-path">{{ memos.current.filename }}</span>
-    </div>
-    <div class="note-tags-row">
-      <label>标签（逗号分隔）</label>
-      <input v-model="s.draft.tags" type="text" placeholder="如：工作, 复盘" />
+    <!-- 次信息行：左半 = 标签（靠左），右半 = 日期与文件路径（靠右）；两端各占一半，窄屏堆叠 -->
+    <div class="note-submeta-row">
+      <div class="note-tags-row">
+        <label>标签（逗号分隔）</label>
+        <input v-model="s.draft.tags" type="text" placeholder="如：工作, 复盘" />
+      </div>
+      <div class="meta">
+        {{ memos.current.date }}<span
+          class="meta-words"
+          title="已保存字数（含标题与代码块）"
+        > · {{ wordCountText(memos.current.words) }}</span>
+        <span class="mono-path">{{ memos.current.filename }}</span>
+      </div>
     </div>
     <!-- 共享编辑器：默认分屏（迁移前即此行为），资产基址走备忘描述符 -->
     <MarkdownEditor
@@ -134,7 +142,7 @@ onMounted(() => {
           <h4>{{ m.title }}</h4>
           <p>{{ m.excerpt }}</p>
           <div class="meta">
-            {{ m.date }}<template v-for="t in m.tags" :key="t"> #{{ t }}</template>
+            {{ m.date }}<span class="meta-words"> · {{ wordCountText(m.words) }}</span><template v-for="t in m.tags" :key="t"> #{{ t }}</template>
           </div>
         </div>
       </div>

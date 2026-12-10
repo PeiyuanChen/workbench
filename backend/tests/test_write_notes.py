@@ -148,6 +148,17 @@ def test_put_full_update_and_idempotent(client: TestClient) -> None:
     assert d3["content"].count("# 草稿") == 1, "GET→PUT 幂等无双 H1"
 
 
+def test_put_response_word_count_refreshes(client: TestClient) -> None:
+    """保存后 PUT 响应与后续 GET/列表同步返回新字数（详情页据此刷新）。"""
+    n = _post(client, {"title": "字数笔记", "content": "一 二"}).json()["data"]
+    assert n["words"] == 6  # 标题 4 + 一 1 + 二 1
+    d = _put(client, n["id"], {"title": "字数笔记", "content": "三 四 五"}).json()["data"]
+    assert d["words"] == 7  # 标题 4 + 三/四/五 3
+    assert _get_one(client, n["id"]).json()["words"] == 7
+    listed = next(i for i in _list(client)["items"] if i["id"] == n["id"])
+    assert listed["words"] == 7
+
+
 def test_put_rename_keeps_id_created_date_prefix(client: TestClient, me_dir: Path) -> None:
     n = _post(client, {"title": "旧题"}).json()["data"]
     d = _put(client, n["id"], {"title": "新题", "content": "正文"}).json()["data"]

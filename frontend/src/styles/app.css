@@ -675,6 +675,8 @@ body {
 .note h4 { font-family: var(--font-serif); font-size: 16px; font-weight: 600; margin-bottom: 4px; }
 .note p { font-size: 12.5px; color: var(--muted); line-height: 1.7; }
 .note .meta { margin-top: 8px; font-size: 11px; color: var(--muted); }
+/* 文档字数：日期后的 · 词数；等宽数字避免列表/网格切换时跳动 */
+.meta-words { white-space: nowrap; font-variant-numeric: tabular-nums; }
 
 /* 备忘列表双视图：列表（纵向文档索引）/ 网格（n×n 缩略索引）。
    工具栏 = 左侧篇数 + 右侧分段控件（发丝线盒，控件 3px 圆角）；
@@ -771,6 +773,31 @@ body {
 .note-meta-field.tags { flex: 1 1 260px; }
 .note-meta-field.tags input { max-width: 420px; }
 .note-meta-field .folder-select { max-width: 260px; }
+
+/* 详情次信息行（笔记/备忘共用）：左半 = 文件夹·标签控件（靠左），右半 = 日期·路径（靠右）。
+   两半等分宽度（flex-basis 0 + 均分剩余）；窄屏改上下堆叠、右侧回左对齐。 */
+.note-submeta-row {
+  display: flex; align-items: center; gap: 8px 24px;
+  flex-wrap: wrap; margin-top: 12px;
+}
+.note-submeta-row > .note-tags-row,
+.note-submeta-row > .meta { flex: 1 1 0; min-width: 0; }
+.note-submeta-row > .note-tags-row { margin-top: 0; }
+.note-submeta-row > .meta {
+  font-size: 11px; color: var(--muted); text-align: right;
+}
+.note-submeta-row > .meta .tag:last-child { margin-right: 0; } /* 右缘与行尾对齐 */
+/* 左半只有一半宽度：下拉收窄、标签输入吃掉剩余空间，避免常见桌面宽度下折成两行 */
+.note-submeta-row .note-meta-field .folder-select { max-width: 190px; }
+.note-submeta-row .note-meta-field.tags { flex: 1 1 150px; }
+.note-submeta-row .note-meta-field.tags input,
+.note-submeta-row > .note-tags-row > input { max-width: none; } /* 备忘标签行无 .note-meta-field 包裹 */
+@media (max-width: 900px) {
+  .note-submeta-row { display: block; }
+  .note-submeta-row > .note-tags-row { margin-bottom: 8px; }
+  .note-submeta-row > .meta { text-align: left; }
+  .note-submeta-row > .meta .tag:last-child { margin-right: 6px; }
+}
 
 /* Markdown 工具栏 */
 .md-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 12px; flex-shrink: 0; }

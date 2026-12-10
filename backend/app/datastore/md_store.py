@@ -26,6 +26,7 @@ import frontmatter
 
 from app.core.contract import FRONTMATTER_KEYS
 from app.core.errors import NotFound, ValidationFailed
+from app.core.text import count_words
 # slugify_title/TITLE_MAX/UNTITLED 定义在 core.uids（id 与文件名共用规则），此处转发
 from app.core.uids import TITLE_MAX, UNTITLED, hex_suffix, slugify_title  # noqa: F401
 from app.datastore.atomic import BACKUP_DIRNAME, AtomicWriteError, backup_file, safe_write
@@ -112,6 +113,7 @@ def _parse_doc(path: Path, include_content: bool = False) -> dict | None:
     """解析单篇文档 → 领域 dict；文件名非法或解析失败返回 None（跳过）。
 
     include_content=True 时附带正文（供检索等只读派生视图使用，列表接口仍不带正文）。
+    words 为读时派生的字数（含 H1 与代码块），不落盘、不缓存。
     """
     m = _FILENAME_RE.match(path.name)
     date_str = m.group(1) if m else None
@@ -131,6 +133,7 @@ def _parse_doc(path: Path, include_content: bool = False) -> dict | None:
         "related": [str(r) for r in (meta.get("related") or [])],
         "created": str(meta["created"]) if meta.get("created") else None,
         "excerpt": _excerpt(body),
+        "words": count_words(body),  # 读时派生，不写入 frontmatter
         "filename": path.name,
     }
     if include_content:
