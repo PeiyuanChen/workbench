@@ -253,6 +253,30 @@ describe("保存 / 返回 / 路由离开三件套", () => {
     expect(s.isDirty(true)).toBe(false);
   });
 
+  it("Ctrl+S：显式保存当前文档并拦截浏览器「另存网页」", async () => {
+    const store = makeStore<Memo, MemoCreate, MemoUpdate>(makeMemo());
+    const { s } = mountSession(MEMOS, store);
+    s.draft.content = "Ctrl+S 正文";
+
+    const ev = new KeyboardEvent("keydown", { key: "s", ctrlKey: true, cancelable: true });
+    window.dispatchEvent(ev);
+    await settle();
+
+    expect(ev.defaultPrevented).toBe(true);
+    expect(store.update).toHaveBeenCalledTimes(1);
+    expect((store.update.mock.calls[0][1] as MemoUpdate).content).toContain("Ctrl+S 正文");
+    expect(s.isDirty(true)).toBe(false);
+  });
+
+  it("Ctrl+S：没有打开文档时不拦截（保留浏览器默认行为）", () => {
+    const store = makeStore<Memo, MemoCreate, MemoUpdate>(null);
+    mountSession(MEMOS, store);
+
+    const ev = new KeyboardEvent("keydown", { key: "s", ctrlKey: true, cancelable: true });
+    window.dispatchEvent(ev);
+    expect(ev.defaultPrevented).toBe(false);
+  });
+
   it("leaveToList：标题为空时由 confirm 决定放弃还是留下", async () => {
     const store = makeStore<Memo, MemoCreate, MemoUpdate>(makeMemo());
     const { s } = mountSession(MEMOS, store);

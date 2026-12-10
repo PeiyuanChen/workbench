@@ -18,6 +18,8 @@ import {
   enterOnList,
   insertBlock,
   insertCodeBlock,
+  insertImage,
+  insertLink,
   TABLE_TEMPLATE,
   toggleLinePrefix,
   toggleQuote,
@@ -47,7 +49,7 @@ const props = withDefaults(
   {
     defaultMode: "split",
     placeholder:
-      "正文用 Markdown 书写：**粗体**、*斜体*、- 列表、表格；图片可点工具栏或直接粘贴/拖入",
+      "正文用 Markdown 书写：**粗体**、*斜体*、- 列表、[文字](URL) 链接、表格；图片可点工具栏或直接粘贴/拖入",
   },
 );
 
@@ -214,6 +216,13 @@ function onCode() {
   applyEdit(insertCodeBlock(currentEdit()));
 }
 
+/** 链接：标准 Markdown `[文字](URL)`（不是 `[文字 | URL]`，后者不是标准语法） */
+function onLink() {
+  const url = window.prompt("输入链接地址（如 https://example.com）");
+  if (url === null || !url.trim()) return;
+  applyEdit(insertLink(currentEdit(), url));
+}
+
 // ------------------------------------------------------------- 图片：三种入口
 
 function pickImage() {
@@ -236,11 +245,10 @@ async function uploadAndInsert(file: File) {
   uploading.value = true;
   uploadError.value = "";
   try {
-    // 用服务端返回的 path：备忘恒为 assets/<名>；笔记按文件夹深度带 ../ 前缀
+    // 用服务端返回的 path：备忘恒为 assets/<名>；笔记按文件夹深度带 ../ 前缀。
+    // 图片独占一行，但上下不额外补空行。
     const asset = await props.uploadImage(file);
-    const block = `\n![](${asset.path})\n`;
-    const alt = block.indexOf("[]") + 1; // 光标落在 ![ ] 的说明位
-    applyEdit(insertBlock(currentEdit(), block, [alt, alt]));
+    applyEdit(insertImage(currentEdit(), asset.path));
   } catch (e) {
     uploadError.value = errMsg(e);
   } finally {
@@ -365,6 +373,7 @@ onBeforeUnmount(() => {
       <button type="button" title="引用块（行首 >）" @mousedown.prevent @click="onQuote">&gt; 引用</button>
       <button type="button" title="代码块（```围栏；选中文本可整体包裹）" @mousedown.prevent @click="onCode">代码</button>
       <button type="button" title="表格" @mousedown.prevent @click="onTable">表格</button>
+      <button type="button" title="插入链接（标准 Markdown：[文字](URL)）" @mousedown.prevent @click="onLink">链接</button>
       <button type="button" title="插入图片（也可直接粘贴/拖入）" :disabled="uploading" @mousedown.prevent @click="pickImage">
         {{ uploading ? "上传中…" : "🖼 图片" }}
       </button>

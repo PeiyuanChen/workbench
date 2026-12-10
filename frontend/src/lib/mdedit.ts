@@ -176,7 +176,7 @@ export function enterOnList(s: EditState): EditState | null {
 }
 
 /**
- * 在光标处插入块级文本（图片/表格）：保证与前文之间有空行。
+ * 在光标处插入块级文本（表格/代码围栏）：保证与前文之间有空行。
  * focus [起, 止] 为相对插入内容开头的最终选区（如表格首个空格）。
  */
 export function insertBlock(s: EditState, block: string, focus: [number, number]): EditState {
@@ -195,6 +195,56 @@ export function insertBlock(s: EditState, block: string, focus: [number, number]
   const next = value.slice(0, at) + insert + value.slice(at);
   const base = at + insert.indexOf(block); // block 在 insert 内的起点
   return { value: next, selStart: base + focus[0], selEnd: base + focus[1] };
+}
+
+/**
+ * 图片插入：图片独占一行，但**不在上下额外补空行**（原 insertBlock 会补，
+ * 图片两侧显得很空）。只在光标前后紧邻非空文本时各补一个换行把它单独成行；
+ * 行首、行尾、空行处一律不补。
+ * focus 为相对插入内容开头的最终选区：落在 `![` 与 `]` 之间，便于填写 alt。
+ */
+export function insertImage(s: EditState, path: string): EditState {
+  const { value, selStart, selEnd } = s;
+  const img = `![](${path})`;
+  const before = value.slice(0, selStart);
+  const after = value.slice(selEnd);
+  const pre = before.length > 0 && !before.endsWith("\n") ? "\n" : "";
+  const post = after.length > 0 && !after.startsWith("\n") ? "\n" : "";
+  const next = before + pre + img + post + after;
+  const base = before.length + pre.length;
+  const alt = img.indexOf("[]") + 1;
+  return { value: next, selStart: base + alt, selEnd: base + alt };
+}
+
+/**
+ * 链接地址归一：无协议且不是站内路径/锚点时补 `https://`，
+ * 避免 `[文字](example.com)` 被浏览器当成工作台内的相对链接。
+ */
+export function normalizeLinkUrl(input: string): string {
+  const url = input.trim();
+  if (!url) return "";
+  if (
+    /^[a-z][a-z0-9+.-]*:/i.test(url) ||
+    url.startsWith("//") ||
+    url.startsWith("/") ||
+    url.startsWith("#")
+  ) {
+    return url;
+  }
+  return `https://${url}`;
+}
+
+/**
+ * 链接插入：标准 Markdown 行内链接 `[文字](URL)`。
+ * 有选区 → 用选区文字作链接文字；无选区 → 预填「链接文字」。
+ * 插入后选中链接文字，直接输入即可覆盖。
+ */
+export function insertLink(s: EditState, url: string): EditState {
+  const { value, selStart, selEnd } = s;
+  const text = value.slice(selStart, selEnd) || "链接文字";
+  const link = `[${text}](${normalizeLinkUrl(url)})`;
+  const next = value.slice(0, selStart) + link + value.slice(selEnd);
+  return { value: next, selStart: selStart + 1, selEnd: selStart + 1 + text.length };
 }
 
 // ------------------------------------------------- 备忘/笔记共享的文档级纯函数

@@ -14,7 +14,7 @@
 //
 // folder 延迟提交（行为零回退）：自动保存（tick）不含 folder；显式保存/离开/路由
 // 离开才把 folder 放进 payload，服务端才移动文件并按深度改写资产链接。
-import { computed, reactive, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { onBeforeRouteLeave } from "vue-router";
 import { errMsg } from "../lib/format";
 import { composeDocBody, composePreview, parseTagsInput, stripLeadH1 } from "../lib/mdedit";
@@ -208,6 +208,22 @@ export function useDocSession<
     if (!store.current) return;
     await auto.flush(true, true);
   }
+
+  /**
+   * Ctrl/Cmd+S = 保存当前文档（与「保存」按钮同一入口）。
+   * 浏览器默认的「另存网页」在工作台里没有意义，且会被误认成导出；
+   * 没有打开文档时不拦截，保留浏览器默认行为。
+   */
+  function onSaveShortcut(e: KeyboardEvent) {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
+    if (e.key.toLowerCase() !== "s") return;
+    if (!store.current) return;
+    e.preventDefault();
+    void save();
+  }
+
+  onMounted(() => window.addEventListener("keydown", onSaveShortcut));
+  onBeforeUnmount(() => window.removeEventListener("keydown", onSaveShortcut));
 
   /** 返回列表：有未保存内容先落盘，失败则留在详情并展示错误 */
   async function leaveToList() {
