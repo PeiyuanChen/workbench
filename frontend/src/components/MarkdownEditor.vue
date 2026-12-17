@@ -16,6 +16,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { renderMarkdown } from "../lib/markdown";
 import {
   enterOnList,
+  indentList,
   insertBlock,
   insertCodeBlock,
   insertImage,
@@ -157,12 +158,23 @@ function onInput(e: Event) {
 }
 
 /**
- * 回车：列表延续 / 空项退出。
+ * 回车：列表延续 / 空项分级退出（子项退一级、一级项退出列表）。
+ * Tab / Shift+Tab：列表行缩进 / 反缩进（二级列表）；块内无列表行时不拦截，
+ * 保持浏览器默认焦点导航（可访问性）。
  * Shift+Enter、中文输入法组词态（isComposing）、非折叠选区一律不拦截，
- * 让浏览器走默认换行；拦截后由纯函数决定新文本与光标位置。
+ * 让浏览器走默认行为；拦截后由纯函数决定新文本与光标位置。
  */
 function onKeydown(e: KeyboardEvent) {
-  if (e.key !== "Enter" || e.shiftKey || e.isComposing) return;
+  if (e.isComposing) return;
+  if (e.key === "Tab") {
+    const next = indentList(currentEdit(), e.shiftKey ? "out" : "in");
+    if (next) {
+      e.preventDefault();
+      applyEdit(next);
+    }
+    return;
+  }
+  if (e.key !== "Enter" || e.shiftKey) return;
   const next = enterOnList(currentEdit());
   if (next) {
     e.preventDefault();
