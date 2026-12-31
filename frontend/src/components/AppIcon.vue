@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // 导航线性图标（16px，currentColor 描边）：替代 emoji，保证跨平台渲染一致。
-// 只用在左侧导航；风格统一为 1.4 描边、圆头、无填充。
+// 用在左侧导航 + 详情顶部收起；风格统一为 1.4 描边、圆头、无填充。
 defineProps<{
   name:
     | "quadrant"
@@ -11,7 +11,9 @@ defineProps<{
     | "notes"
     | "search"
     | "chevron-left"
-    | "chevron-right";
+    | "chevron-right"
+    | "chevron-up"
+    | "chevron-down";
 }>();
 </script>
 
@@ -75,6 +77,13 @@ defineProps<{
     </template>
     <template v-else-if="name === 'chevron-right'">
       <path d="M6 3.2L10.8 8 6 12.8" />
+    </template>
+    <!-- 详情顶部收起/展开：指向收拢方向（left/right 的旋转版） -->
+    <template v-else-if="name === 'chevron-up'">
+      <path d="M3.2 10L8 5.2 12.8 10" />
+    </template>
+    <template v-else-if="name === 'chevron-down'">
+      <path d="M3.2 6L8 10.8 12.8 6" />
     </template>
     <!-- 检索：放大镜 -->
     <template v-else>

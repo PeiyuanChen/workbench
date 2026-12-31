@@ -80,5 +80,23 @@ export const useUiStore = defineStore("ui", () => {
     sidebarCollapsed.value = !sidebarCollapsed.value;
   }
 
-  return { theme, resolvedTheme, setTheme, sidebarCollapsed, toggleSidebar };
+  // ---- 详情顶部收起：仅会话态（刷新恢复展开），不读不写 localStorage ----
+  // 与编辑器三模式「本地态不持久化」哲学一致。顶栏显隐由 App.vue 派生门控
+  // （详情打开 且 收起 才隐藏），返回列表/切视图时顶栏自然恢复，
+  // 视图无需在离开/卸载时重置本 flag；会话内再进详情保持收起。
+  const detailChromeCollapsed = ref(false);
+
+  function toggleDetailChrome() {
+    detailChromeCollapsed.value = !detailChromeCollapsed.value;
+  }
+
+  return {
+    theme,
+    resolvedTheme,
+    setTheme,
+    sidebarCollapsed,
+    toggleSidebar,
+    detailChromeCollapsed,
+    toggleDetailChrome,
+  };
 });

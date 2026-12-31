@@ -11,9 +11,11 @@
 import { computed, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useNotesStore } from "../stores/notes";
+import { useUiStore } from "../stores/ui";
 import { useDocSession } from "../composables/useDocSession";
 import BaseModal from "../components/BaseModal.vue";
 import MarkdownEditor from "../components/MarkdownEditor.vue";
+import AppIcon from "../components/AppIcon.vue";
 import type { EditorMode } from "../components/MarkdownEditor.vue";
 import { isInFolder, replaceFolderPrefix } from "../lib/folders";
 import { NOTES } from "../lib/modules";
@@ -22,6 +24,7 @@ import type { FolderNode } from "../lib/folders";
 import type { NoteFolder } from "../types";
 
 const notes = useNotesStore();
+const ui = useUiStore();
 const route = useRoute();
 const router = useRouter();
 // 一行接上文档编辑会话（含 folder 延迟提交：自动保存不移动文件，显式保存才移动）
@@ -196,10 +199,22 @@ const editorDefaultMode: EditorMode = "edit";
 
 <template>
   <!-- ============================ 详情（可编辑） ============================ -->
-  <div v-if="notes.current" class="note-detail">
+  <div v-if="notes.current" class="note-detail" :class="{ 'chrome-collapsed': ui.detailChromeCollapsed }">
     <!-- 顶部行：返回在左、保存/删除/导出在右（操作区自底部上移，常驻可见） -->
     <div class="note-detail-header">
       <button type="button" class="btn-ghost back" @click="s.leaveToList">‹ 返回笔记列表</button>
+      <!-- 顶部收起/展开：隐藏标题框+元信息行（App 顶栏由派生门控同步隐藏），
+           操作行与工具栏常驻；会话态，刷新恢复展开 -->
+      <button
+        type="button"
+        class="chrome-toggle"
+        :title="ui.detailChromeCollapsed ? '展开顶部（标题与元信息）' : '收起顶部（标题与元信息）'"
+        :aria-label="ui.detailChromeCollapsed ? '展开顶部（标题与元信息）' : '收起顶部（标题与元信息）'"
+        :aria-expanded="!ui.detailChromeCollapsed"
+        @click="ui.toggleDetailChrome()"
+      >
+        <AppIcon :name="ui.detailChromeCollapsed ? 'chevron-down' : 'chevron-up'" />
+      </button>
       <div class="note-actions">
         <button class="btn-primary" :disabled="s.saving || !s.draft.title.trim()" @click="s.save">
           {{ s.manualSaving ? "处理中…" : "保存" }}
@@ -231,10 +246,10 @@ const editorDefaultMode: EditorMode = "edit";
         <span v-if="s.exportMsg" class="export-msg">{{ s.exportMsg }}</span>
       </div>
     </div>
-    <input v-model="s.draft.title" class="note-title-input" type="text" maxlength="200" placeholder="标题" />
+    <input v-show="!ui.detailChromeCollapsed" v-model="s.draft.title" class="note-title-input" type="text" maxlength="200" placeholder="标题" />
     <!-- 次信息行：左半 = 文件夹/标签控件（靠左），右半 = 日期与文件路径（靠右）；
          两端各占一半宽度，窄屏上下堆叠 -->
-    <div class="note-submeta-row">
+    <div v-show="!ui.detailChromeCollapsed" class="note-submeta-row">
       <!-- 移动控件：换文件夹 = 保存时 PUT 带 folder，服务端只换目录并改写图片链接 -->
       <div class="note-tags-row note-meta-row">
         <div class="note-meta-field">

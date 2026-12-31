@@ -67,6 +67,7 @@
 
 - 左侧导航：检索（Ctrl+K 弹层，非视图）/ 四象限 / 待办 / 日历 / 时间线 / 备忘 / 笔记（#5 起六视图；📓笔记紧邻 📝备忘，不走 QuickAdd）。
 - 侧栏可收起为 56px 图标窄栏（品牌行右侧箭头，键 `workbench.sidebarCollapsed`，状态在 `stores/ui.ts`）：收起时隐藏主题三态控件、图标保留 `title` 与可访问名称，宽度 180ms 过渡。
+- 详情顶部可收起（备忘/笔记编辑/预览）：操作行返回按钮右侧箭头（`.chrome-toggle`，chevron-up/down）收起 **App 顶栏+标题框+元信息行**，操作行（保存/删除/导出/提示）与 Markdown 工具栏常驻。状态在 `stores/ui.ts` 的 `detailChromeCollapsed`：**仅会话态，不读不写 localStorage**（刷新恢复展开，与侧栏持久化相区分）；顶栏显隐由 `App.vue` 派生门控（详情打开且收起才隐藏），视图无需生命周期重置。即时显隐不做高度动画；正文长高后 MarkdownEditor 既有 ResizeObserver 自动重算光标留白与分屏同步（编辑器零改动）。
 - 备忘与笔记共用 `components/MarkdownEditor.vue`（三模式：纯编辑/分屏/纯预览，模式仅组件本地态）；资产 URL 改写基址按模块参数化（`/api/memos/assets`、`/api/notes/assets`）。
 - 备忘/笔记列表卡片与详情次信息行显示字数（`1,234 字`）：后端 `words` 读时派生（汉字逐字 + 英文/数字按词，URL/标点/Markdown 符号不计），前端仅用 `lib/format.ts` 的 `wordCountText()` 格式化；详情显示已保存版本，保存/自动保存后随 PUT 响应刷新。详情次信息行左半为文件夹/标签控件，右半为日期·字数·文件名·文件夹徽标，两半等分，≤900px 上下堆叠。
 - Markdown 渲染内核统一在 `lib/markdown.ts`（预览与 HTML 导出共用，改渲染规则只改这一处）；笔记/备忘详情可「导出 HTML」为单文件、图片 base64 内嵌（`lib/exportHtml.ts`）。导出页样式是 `app.css` 中 `.md-body` 的副本（导出页独立打开无法继承全局样式），改 `.md-body` 视觉时须同步 `exportHtml.ts` 顶部 `EXPORT_CSS`。

@@ -6,12 +6,15 @@
 import { onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useMemosStore } from "../stores/memos";
+import { useUiStore } from "../stores/ui";
 import { useDocSession } from "../composables/useDocSession";
 import { MEMOS } from "../lib/modules";
 import { wordCountText } from "../lib/format";
 import MarkdownEditor from "../components/MarkdownEditor.vue";
+import AppIcon from "../components/AppIcon.vue";
 
 const memos = useMemosStore();
+const ui = useUiStore();
 const route = useRoute();
 const router = useRouter();
 // 一行接上文档编辑会话；模板绑 s.*（reactive 返回面，ref 自动解包）
@@ -58,10 +61,22 @@ onMounted(() => {
 
 <template>
   <!-- 详情（可编辑） -->
-  <div v-if="memos.current" class="note-detail">
+  <div v-if="memos.current" class="note-detail" :class="{ 'chrome-collapsed': ui.detailChromeCollapsed }">
     <!-- 顶部行：返回在左、保存/删除在右（操作区自底部上移，常驻可见） -->
     <div class="note-detail-header">
       <button type="button" class="btn-ghost back" @click="s.leaveToList">‹ 返回备忘列表</button>
+      <!-- 顶部收起/展开：隐藏标题框+元信息行（App 顶栏由派生门控同步隐藏），
+           操作行与工具栏常驻；会话态，刷新恢复展开 -->
+      <button
+        type="button"
+        class="chrome-toggle"
+        :title="ui.detailChromeCollapsed ? '展开顶部（标题与元信息）' : '收起顶部（标题与元信息）'"
+        :aria-label="ui.detailChromeCollapsed ? '展开顶部（标题与元信息）' : '收起顶部（标题与元信息）'"
+        :aria-expanded="!ui.detailChromeCollapsed"
+        @click="ui.toggleDetailChrome()"
+      >
+        <AppIcon :name="ui.detailChromeCollapsed ? 'chevron-down' : 'chevron-up'" />
+      </button>
       <div class="note-actions">
         <button class="btn-primary" :disabled="s.saving || !s.draft.title.trim()" @click="s.save">
           {{ s.manualSaving ? "处理中…" : "保存" }}
@@ -90,9 +105,9 @@ onMounted(() => {
         <span v-if="s.exportMsg" class="export-msg">{{ s.exportMsg }}</span>
       </div>
     </div>
-    <input v-model="s.draft.title" class="note-title-input" type="text" maxlength="200" placeholder="标题" />
+    <input v-show="!ui.detailChromeCollapsed" v-model="s.draft.title" class="note-title-input" type="text" maxlength="200" placeholder="标题" />
     <!-- 次信息行：左半 = 标签（靠左），右半 = 日期与文件路径（靠右）；两端各占一半，窄屏堆叠 -->
-    <div class="note-submeta-row">
+    <div v-show="!ui.detailChromeCollapsed" class="note-submeta-row">
       <div class="note-tags-row">
         <label>标签（逗号分隔）</label>
         <input v-model="s.draft.tags" type="text" placeholder="如：工作, 复盘" />

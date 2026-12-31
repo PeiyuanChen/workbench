@@ -6,11 +6,13 @@ import AppIcon from "./components/AppIcon.vue";
 import SearchPanel from "./components/SearchPanel.vue";
 import { useUiStore } from "./stores/ui";
 import { useMemosStore } from "./stores/memos";
+import { useNotesStore } from "./stores/notes";
 import { todayCN } from "./lib/format";
 
 const ui = useUiStore();
 const route = useRoute();
 const memos = useMemosStore();
+const notes = useNotesStore();
 
 const navItems = [
   { to: "/quadrant", icon: "quadrant", label: "四象限" },
@@ -30,6 +32,15 @@ const showQuickadd = computed(() => {
 });
 // 备忘视图记备忘，四象限/待办记待办（frontend/CLAUDE.md 界面基准）
 const quickaddMode = computed<"todo" | "memo">(() => (route.name === "memos" ? "memo" : "todo"));
+
+// 详情顶部收起：派生门控——「备忘/笔记详情打开 且 收起 flag」才隐藏顶栏。
+// flag 是会话态（stores/ui.ts），返回列表/切视图时顶栏自然恢复，无需重置。
+const detailOpen = computed(
+  () =>
+    (route.name === "memos" && !!memos.current) ||
+    (route.name === "notes" && !!notes.current),
+);
+const hideTopbar = computed(() => detailOpen.value && ui.detailChromeCollapsed);
 
 // 全局检索：Ctrl+K / Cmd+K 唤起（面板内 Esc 关闭由 BaseModal 处理）
 const searchOpen = ref(false);
@@ -112,8 +123,8 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onGlobalKey));
       </nav>
     </aside>
 
-    <main class="main">
-      <div class="topbar">
+    <main class="main" :class="{ 'chrome-collapsed': hideTopbar }">
+      <div v-show="!hideTopbar" class="topbar">
         <h1>{{ title }}</h1>
         <div class="date">{{ todayCN() }}</div>
       </div>

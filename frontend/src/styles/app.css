@@ -286,6 +286,8 @@ body {
 .theme-switch button.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 
 .main { flex: 1; padding: 24px 30px; display: flex; flex-direction: column; overflow: hidden; }
+/* 详情顶部收起时顶栏隐藏（App.vue 派生门控），顶部内边距随之收窄 */
+.main.chrome-collapsed { padding-top: 12px; }
 .view-body { flex: 1; min-height: 0; overflow-y: auto; }
 .topbar {
   display: flex;
@@ -750,6 +752,22 @@ body {
   margin-bottom: 14px; /* 承接原 .back 的下间距，与标题的间隔不变 */
 }
 .note-detail-header .note-actions { margin-left: auto; } /* wrap 换行到第二行后仍靠右 */
+
+/* 详情顶部收起/展开按钮：镜像侧栏 .sidebar-toggle 的 26px 方形 ghost */
+.chrome-toggle {
+  display: inline-flex; flex: none; align-items: center; justify-content: center;
+  width: 26px; height: 26px; padding: 0; border: 0; border-radius: var(--r-control);
+  background: none; color: var(--faint); cursor: pointer;
+  transition: background 140ms ease, color 140ms ease;
+}
+.chrome-toggle:hover { background: var(--hover-tint); color: var(--ink); }
+.chrome-toggle svg { width: 14px; height: 14px; }
+/* 收起态：收窄顶部内边距与操作行下间距，把高度让给正文。
+   标题框/元信息行由 v-show 即时显隐（不做高度动画，与三模式切换一致，
+   避免过渡期间 ResizeObserver 反复触发）；正文长高后编辑器自动重算
+   光标留白与分屏滚动同步（MarkdownEditor 的 ResizeObserver） */
+.note-detail.chrome-collapsed { padding-top: 14px; }
+.note-detail.chrome-collapsed .note-detail-header { margin-bottom: 4px; }
 
 .note-title-input {
   width: 100%; border: 0; border-bottom: 1px solid var(--line);
